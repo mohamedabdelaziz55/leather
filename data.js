@@ -7,7 +7,7 @@ window.SHOP = {
   name: "أتيليه جلد",
   nameEn: "Leather Atelier",
   tagline: "شغل يدوي • متفصّل على مزاجك",
-  whatsapp: "201000000000",
+  whatsapp: "201019119677",
   currency: "ج.م",
   shipping: 75,
   engravePrice: 150,
