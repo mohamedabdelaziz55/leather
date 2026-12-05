@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>أتيليه جلد | شغل جلد يدوي متفصّل</title>
+<meta name="description" content="كوتشيات وشنط ومحافظ جلد طبيعي، متفصّلة يدوي باللون والخامة والحروف اللي تختارها.">
+<meta name="theme-color" content="#2b1b14">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=El+Messiri:wght@500;700&family=Playfair+Display:ital,wght@0,700;1,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a href="#top" class="logo"><span class="logo-mark">A</span><span><b>أتيليه جلد</b><small>Leather Atelier</small></span></a>
+    <div class="nav-actions">
+      <button class="nav-btn" id="trackBtn">📦 <span>تتبع طلبك</span></button>
+      <button class="nav-btn cart-btn" id="cartBtn" aria-label="السلة">🛍️<span class="dot" id="cartCount" hidden>0</span></button>
+    </div>
+  </div>
+</header>
+
+<div class="offer-strip" id="offerStrip" hidden></div>
+
+<section class="hero" id="top">
+  <div class="wrap hero-in">
+    <div class="hero-copy">
+      <p class="eyebrow">صناعة يدوية • جلد طبيعي 100%</p>
+      <h1>اختار اللون.<br>اختار الخامة.<br><em>واحنا نفصّله بإيدينا.</em></h1>
+      <p class="lead">كل قطعة بتتعمل مخصوص ليك: لون الجلد، لون الخياطة، المقاس، وحروف اسمك محفورة عليها.</p>
+      <div class="hero-cta">
+        <a href="#shop" class="btn">ابدأ التفصيل</a>
+        <a href="#how" class="btn ghost">إزاي بنشتغل؟</a>
+      </div>
+      <ul class="trust">
+        <li>✂️ تفصيل في 7–10 أيام</li><li>🚚 شحن لكل المحافظات</li><li>🔁 تعديل مجاني لو المقاس مظبطش</li>
+      </ul>
+    </div>
+    <div class="hero-art" id="heroArt" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section class="wrap" id="offersSec" hidden>
+  <div class="sec-head"><h2>العروض الشغالة</h2><p>الخصم بيخلص لوحده لما العدّاد يوصل صفر</p></div>
+  <div class="offers" id="offers"></div>
+</section>
+
+<section class="wrap" id="shop">
+  <div class="sec-head"><h2>اختار قطعتك</h2><p>كل المنتجات قابلة للتخصيص بالكامل</p></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section class="how" id="how">
+  <div class="wrap">
+    <div class="sec-head light"><h2>من الجلد للباب</h2><p>تابع طلبك خطوة بخطوة برقم الطلب</p></div>
+    <ol class="steps">
+      <li><span>1</span><b>بتختار وتفصّل</b><p>اللون والخامة والمقاس والحروف</p></li>
+      <li><span>2</span><b>بنأكد معاك</b><p>على الواتساب ونبعتلك عيّنة الجلد</p></li>
+      <li><span>3</span><b>بنقص ونخيط</b><p>بإيدينا في الورشة</p></li>
+      <li><span>4</span><b>بيوصلك</b><p>مغلف كهدية، لحد باب البيت</p></li>
+    </ol>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="logo light"><span class="logo-mark">A</span><span><b>أتيليه جلد</b><small>Leather Atelier</small></span></div>
+    <p>نسخة تجريبية (ديمو) — البيانات والمنتجات للعرض فقط.</p>
+    <a href="admin.html" class="admin-link">🔐 لوحة التحكم</a>
+  </div>
+</footer>
+
+<div class="overlay" id="overlay"></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true"></aside>
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script src="store.js"></script>
+</body>
+</html>
