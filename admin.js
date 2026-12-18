@@ -4,15 +4,15 @@
   const app = $("#app");
   let view = "orders";
   let tt; const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 1800); };
-  const authed = () => sessionStorage.getItem("atelier_admin") === "1";
+  const authed = () => sessionStorage.getItem("mofed_admin") === "1";
 
   function login() {
     app.innerHTML = `<div class="login"><form id="lf">
-      <div class="logo" style="justify-content:center"><span class="logo-mark">A</span></div>
+      <img src="assets/mark.svg" alt="Mofed Store" width="84" height="84" style="margin:0 auto">
       <h1>لوحة التحكم</h1><p>ديمو: الباسورد <b dir="ltr">${SHOP.adminPass}</b><br>(في النسخة النهائية دخول بإيميل وباسورد من Firebase)</p>
       <label class="field"><input id="lp" type="password" placeholder="الباسورد" autofocus></label>
       <button class="btn block">دخول</button></form></div>`;
-    $("#lf").onsubmit = (e) => { e.preventDefault(); if ($("#lp").value === SHOP.adminPass) { sessionStorage.setItem("atelier_admin", "1"); render(); } else toast("باسورد غلط"); };
+    $("#lf").onsubmit = (e) => { e.preventDefault(); if ($("#lp").value === SHOP.adminPass) { sessionStorage.setItem("mofed_admin", "1"); render(); } else toast("باسورد غلط"); };
   }
 
   function shell(inner) {
@@ -21,7 +21,7 @@
     const nw = orders.filter((o) => o.status === "new").length;
     const tabs = [["orders", `📦 الطلبات${nw ? ` (${nw})` : ""}`], ["products", "👜 المنتجات"], ["offers", "🔥 العروض"], ["colors", "🎨 الألوان"]];
     app.innerHTML = `<div class="bar"><div class="wrap bar-in">
-        <div class="logo light"><span class="logo-mark">A</span><span><b>لوحة التحكم</b><small>Leather Atelier</small></span></div>
+        <div class="logo light"><img src="assets/mark.svg" alt="" width="40" height="40"><span><b>لوحة التحكم</b><small>Mofed Store</small></span></div>
         <a href="index.html" target="_blank">↗ فتح المتجر</a></div></div>
       <div class="wrap">
         <div class="atabs">${tabs.map(([id, n]) => `<button data-v="${id}" class="${view === id ? "on" : ""}">${n}</button>`).join("")}</div>
@@ -50,7 +50,7 @@
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">
           <select class="st" data-status="${o.id}">${STATUSES.map((s) => `<option value="${s.id}" ${s.id === o.status ? "selected" : ""}>${s.icon} ${s.name}</option>`).join("")}</select>
-          <a class="btn sm wa" target="_blank" href="https://wa.me/${String(o.customer.phone).replace(/\D/g, "").replace(/^0/, "20")}?text=${encodeURIComponent(`أهلاً ${o.customer.name} 👋\nطلبك #${o.id} عندنا في أتيليه جلد.`)}">واتساب العميل</a>
+          <a class="btn sm wa" target="_blank" href="https://wa.me/${String(o.customer.phone).replace(/\D/g, "").replace(/^0/, "20")}?text=${encodeURIComponent(`أهلاً ${o.customer.name} 👋\nطلبك #${o.id} عندنا في ${SHOP.name}.`)}">واتساب العميل</a>
         </div></div>`).join("") : `<div class="empty-s">لسه مفيش طلبات. افتح المتجر واعمل طلب تجريبي وهيظهر هنا على طول.</div>`}
     </div>`);
   }
@@ -59,7 +59,7 @@
   function products() {
     const list = DB.all("products"), cats = DB.all("categories");
     shell(`<div class="panel"><div class="panel-h"><h2>المنتجات (${list.length})</h2><button class="btn sm" data-edit="new">+ منتج جديد</button></div>
-      ${list.map((p) => `<div class="rowi"><img class="th" src="${esc(p.img)}" alt="" onerror="this.style.visibility='hidden'">
+      ${list.map((p) => `<div class="rowi"><img class="th" src="${esc(p.img || "assets/mark.svg")}" alt="" onerror="this.style.visibility='hidden'">
         <div class="grow"><b>${esc(p.name)} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""}</b>
           <small>${esc(cats.find((c) => c.id === p.cat)?.name)} • ${fmt(p.price)}${p.sizes ? " • مقاسات " + p.sizes[0] + "–" + p.sizes[p.sizes.length - 1] : ""}</small></div>
         <button class="btn sm ghost" data-edit="${p.id}">تعديل</button></div>`).join("")}

@@ -7,8 +7,8 @@
     STITCH = DB.all("stitches"); SOLES = DB.all("soles"); MATS = DB.all("materials"); OFFERS = DB.all("offers");
   };
   load();
-  let cart = (() => { try { return JSON.parse(localStorage.getItem("atelier_cart")) || []; } catch { return []; } })();
-  let cust = (() => { try { return JSON.parse(localStorage.getItem("atelier_cust")) || {}; } catch { return {}; } })();
+  let cart = (() => { try { return JSON.parse(localStorage.getItem("mofed_cart")) || []; } catch { return []; } })();
+  let cust = (() => { try { return JSON.parse(localStorage.getItem("mofed_cust")) || {}; } catch { return {}; } })();
   let tab = "all";
 
   const byId = (id) => P.find((p) => p.id === id);
@@ -60,12 +60,12 @@
   }
   function renderGrid() {
     const items = P.filter((p) => tab === "all" || p.cat === tab);
-    $("#grid").innerHTML = items.map((p) => {
+    $("#grid").innerHTML = items.map((p, n) => {
       const o = activeOffer(p, OFFERS), price = salePrice(p.price, o);
       return `<button class="card" data-open="${p.id}">
         <div class="ph"><div class="tagz">${o ? `<span class="tag sale">-${o.percent}%</span>` : ""}${p.best ? `<span class="tag best">الأكثر طلباً</span>` : ""}</div>
-          <img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none'">
-          <div class="alt">${preview(p.shape, { leather: COLORS[1]?.hex, stitch: "#eadcc0", sole: "#f2efe9" })}</div></div>
+          ${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none'">` : ""}
+          <div class="alt${p.img ? "" : " show"}">${preview(p.shape, { leather: COLORS[p.img ? 1 : n % COLORS.length]?.hex, stitch: "#eadcc0", sole: "#f2efe9" })}</div></div>
         <div class="card-b"><h3>${esc(p.name)}</h3>
           <div class="swatches-mini">${COLORS.slice(0, 6).map((c) => `<i style="background:${c.hex}"></i>`).join("")}</div>
           <div class="row"><span class="price">${o ? `<span class="was">${fmt(p.price)}</span>` : ""}${fmt(price)}</span><span class="custom-hint">🎨 فصّلها</span></div>
@@ -84,7 +84,7 @@
         <div class="cz-stage">
           <span class="live">معاينة حية</span>
           <div id="czArt"></div>
-          <div class="view-toggle"><button data-view="live" class="on">🎨 تصميمك</button><button data-view="photo">📷 صورة حقيقية</button></div>
+          <div class="view-toggle" ${p.img ? "" : "hidden"}><button data-view="live" class="on">🎨 تصميمك</button><button data-view="photo">📷 صورة حقيقية</button></div>
           <div class="summary-line" id="czSum"></div>
         </div>
         <div class="cz-body">
@@ -167,7 +167,7 @@
   const subtotal = () => cart.reduce((a, i) => a + unitOf(i) * i.qty, 0);
   function saveCart() {
     cart = cart.filter((i) => i.qty > 0 && byId(i.pid));
-    try { localStorage.setItem("atelier_cart", JSON.stringify(cart)); } catch {}
+    try { localStorage.setItem("mofed_cart", JSON.stringify(cart)); } catch {}
     const n = cart.reduce((a, i) => a + i.qty, 0);
     $("#cartCount").hidden = !n; $("#cartCount").textContent = n;
   }
@@ -203,7 +203,7 @@
   }
   function readCust() {
     ["Name", "Phone", "City", "Addr"].forEach((k) => { const el = $("#f" + k); if (el) cust[k.toLowerCase()] = el.value.trim(); });
-    try { localStorage.setItem("atelier_cust", JSON.stringify(cust)); } catch {}
+    try { localStorage.setItem("mofed_cust", JSON.stringify(cust)); } catch {}
   }
   function send() {
     readCust();
@@ -212,7 +212,7 @@
     if (!ok) return toast("كمّل البيانات المطلوبة");
     const pay = $("#fPay").value, sub = subtotal();
     const order = {
-      id: "LA" + Date.now().toString().slice(-6), createdAt: Date.now(), status: "new",
+      id: "MF" + Date.now().toString().slice(-6), createdAt: Date.now(), status: "new",
       customer: { ...cust }, pay, shipping: SHOP.shipping, total: sub + SHOP.shipping,
       items: cart.map((i) => ({ ...i, name: byId(i.pid).name, shape: byId(i.pid).shape, desc: optsText(i), unit: unitOf(i) }))
     };
@@ -236,7 +236,7 @@
     const idx = o ? STATUSES.findIndex((s) => s.id === o.status) : -1;
     sh.innerHTML = `<div class="head"><h2>${fresh ? "تم استلام طلبك 🎉" : "تتبع طلبك"}</h2><button class="x" data-close>✕</button></div>
       <div class="scroll"><div class="track-body">
-        <label class="field"><span>رقم الطلب</span><div class="ini"><input id="tId" value="${esc(id || "")}" placeholder="LA123456" dir="ltr" style="letter-spacing:2px"><button class="btn" id="tGo" style="height:46px">بحث</button></div></label>
+        <label class="field"><span>رقم الطلب</span><div class="ini"><input id="tId" value="${esc(id || "")}" placeholder="MF123456" dir="ltr" style="letter-spacing:2px"><button class="btn" id="tGo" style="height:46px">بحث</button></div></label>
         ${id && !o ? `<p style="color:var(--red);font-weight:700">مفيش طلب بالرقم ده.</p>` : ""}
         ${o ? `<p><b>${esc(o.customer.name)}</b> • ${new Date(o.createdAt).toLocaleDateString("ar-EG")} • ${fmt(o.total)}</p>
           ${fresh ? `<p style="color:var(--muted);font-size:14px">احفظ رقم الطلب <b style="color:var(--cognac)">#${o.id}</b> عشان تتابع شغلك وهو بيتعمل.</p>
@@ -273,4 +273,17 @@
   renderOffers(); renderTabs(); renderGrid(); saveCart();
   const tr = new URLSearchParams(location.search).get("track");
   if (tr) openTrack(tr);
+})();
+
+/* ---------- أيقونات السوشيال في الفوتر ---------- */
+(() => {
+  const ICONS = {
+    facebook: ["فيسبوك", '<path fill="currentColor" d="M14 22v-8h3l.5-3.500H14V8.300c0-1 .5-2 2-2h1.600V3.200S16.200 3 14.800 3C12 3 10.200 4.700 10.200 7.800v2.700H7V14h3.200v8z"/>'],
+    instagram: ["إنستجرام", '<g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.300" cy="6.700" r="1.300" fill="currentColor"/>'],
+    tiktok: ["تيك توك", '<path fill="none" stroke="currentColor" stroke-width="3" d="M13.500 2.500V16a4 4 0 1 1-4-4M13.500 2.500c.2 3.300 2.500 5.500 6 5.600"/>'],
+    whatsapp: ["واتساب", '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 21l1.400-4.800A9 9 0 1 1 7.900 19.600z"/><path fill="currentColor" d="M8.700 7.300c.5-.4 1-.3 1.300.2l.8 1.500c.2.400.1.700-.2 1l-.6.700c.7 1.400 1.700 2.400 3.200 3.100l.8-.8c.3-.3.600-.3 1-.1l1.400.8c.5.300.6.800.2 1.300-.7.900-1.700 1.300-2.800 1-3-.8-5.200-3-6-5.800-.3-1.100 0-2.200.9-2.900z"/>']
+  };
+  const links = { ...SHOP.social, whatsapp: `https://wa.me/${SHOP.whatsapp}` };
+  document.getElementById("social").innerHTML = Object.entries(ICONS).filter(([k]) => links[k])
+    .map(([k, [name, svg]]) => `<a href="${esc(links[k])}" target="_blank" rel="noopener" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg></a>`).join("");
 })();

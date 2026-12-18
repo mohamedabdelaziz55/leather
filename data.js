@@ -4,10 +4,15 @@
    (getAll / save / remove) من غير ما باقي الكود يتغير.
    ========================================================= */
 window.SHOP = {
-  name: "أتيليه جلد",
-  nameEn: "Leather Atelier",
+  name: "Mofed Store",
+  nameEn: "Mofed Store",
   tagline: "شغل يدوي • متفصّل على مزاجك",
-  whatsapp: "201019119677",
+  whatsapp: "201201615167",
+  social: {
+    facebook: "https://www.facebook.com/profile.php?id=100045248484262",
+    instagram: "https://www.instagram.com/mofed_store",
+    tiktok: "https://www.tiktok.com/@mofed.store"
+  },
   currency: "ج.م",
   shipping: 75,
   engravePrice: 150,
@@ -51,21 +56,21 @@ const SEED = {
     { id: "croc", name: "محفور كروكو", add: 450 }
   ],
   products: [
-    { id: "p1", cat: "shoes", shape: "shoe", name: "كوتشي كلاسيك", price: 1850, best: true, img: IMG("1549298916-b41d501d3772"),
+    { id: "p1", cat: "shoes", shape: "shoe", name: "كوتشي كلاسيك", price: 1850, best: true, img: "",
       desc: "كوتشي جلد طبيعي بالكامل، نعل مطاط مخيط، بطانة جلد طرية. بيتفصّل على مقاسك في 7–10 أيام.", sizes: [39, 40, 41, 42, 43, 44, 45] },
-    { id: "p2", cat: "shoes", shape: "shoe", name: "سنيكرز لو كات", price: 1650, img: IMG("1525966222134-fcfa99b8ae77"),
+    { id: "p2", cat: "shoes", shape: "shoe", name: "سنيكرز لو كات", price: 1650, img: "",
       desc: "خفيف ومريح للبس اليومي، جلد ناعم ونعل أبيض.", sizes: [38, 39, 40, 41, 42, 43, 44] },
     { id: "p3", cat: "shoes", shape: "shoe", name: "ديربي رسمي", price: 2400, best: true, img: IMG("1614252235316-8c857d38b5f4"),
       desc: "حذاء رسمي متخيط يدوي، مناسب للفرح والشغل.", sizes: [40, 41, 42, 43, 44, 45] },
-    { id: "p4", cat: "bags", shape: "bag", name: "شنطة توت كبيرة", price: 2200, best: true, img: IMG("1590874103328-eac38a683ce7"),
+    { id: "p4", cat: "bags", shape: "bag", name: "شنطة توت كبيرة", price: 2200, best: true, img: "",
       desc: "شنطة يد واسعة تشيل لابتوب 15 بوصة، جيب داخلي بسوستة.", sizes: null },
-    { id: "p5", cat: "bags", shape: "bag", name: "شنطة كروس", price: 1400, img: IMG("1548036328-c9fa89d128fa"),
+    { id: "p5", cat: "bags", shape: "bag", name: "شنطة كروس", price: 1400, img: "",
       desc: "شنطة كتف صغيرة بحزام قابل للتعديل.", sizes: null },
-    { id: "p6", cat: "bags", shape: "bag", name: "باك باك جلد", price: 2900, img: IMG("1553062407-98eeb64c6a62"),
+    { id: "p6", cat: "bags", shape: "bag", name: "باك باك جلد", price: 2900, img: "",
       desc: "شنطة ضهر جلد سميك، تعيش معاك سنين.", sizes: null },
     { id: "p7", cat: "wallets", shape: "wallet", name: "محفظة بايفولد", price: 650, best: true, img: IMG("1627123424574-724758594e93"),
       desc: "محفظة رجالي 8 كروت + جيب فلوس. أشهر هدية عندنا.", sizes: null },
-    { id: "p8", cat: "wallets", shape: "wallet", name: "كارت هولدر", price: 380, img: IMG("1606503825008-909a67e63c3d"),
+    { id: "p8", cat: "wallets", shape: "wallet", name: "كارت هولدر", price: 380, img: "",
       desc: "رفيعة جداً، 4 كروت، تدخل الجيب الأمامي.", sizes: null }
   ],
   offers: [
@@ -76,7 +81,7 @@ const SEED = {
 };
 
 window.DB = {
-  _k: (c) => "atelier_" + c,
+  _k: (c) => "mofed_" + c,
   all(c) {
     try { const v = localStorage.getItem(this._k(c)); if (v) return JSON.parse(v); } catch {}
     return JSON.parse(JSON.stringify(SEED[c] || []));
