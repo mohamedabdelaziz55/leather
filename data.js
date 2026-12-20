@@ -1,31 +1,74 @@
 /* =========================================================
-   طبقة البيانات — نسخة الديمو بتحفظ في localStorage.
-   في النسخة النهائية نفس الدوال دي هتتربط بـ Firestore
-   (getAll / save / remove) من غير ما باقي الكود يتغير.
+   Mofed Store — الإعدادات المبدئية + البيانات + طبقة البيانات (DB)
+   كل حاجة هنا بتتعدّل من لوحة التحكم، والقيم دي بتستخدم أول مرة بس.
    ========================================================= */
 window.SHOP = {
   name: "Mofed Store",
-  nameEn: "Mofed Store",
-  tagline: "شغل يدوي • متفصّل على مزاجك",
-  whatsapp: "201201615167",
-  social: {
-    facebook: "https://www.facebook.com/profile.php?id=100045248484262",
-    instagram: "https://www.instagram.com/mofed_store",
-    tiktok: "https://www.tiktok.com/@mofed.store"
-  },
   currency: "ج.م",
-  shipping: 75,
-  engravePrice: 150,
-  adminPass: "1234" // ديمو فقط — في النهائي Firebase Auth
+  adminPass: "1234" // وضع الديمو بس (من غير Firebase). مع Firebase الدخول بإيميل وباسورد
 };
 
-const IMG = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=800&q=70`;
+const PH = (f) => "assets/photos/" + f;
+const SCHEMA = 2;
 
 const SEED = {
+  schema: SCHEMA,
+  settings: {
+    whatsapp: "201201615167",
+    phone: "01003385644",
+    area: "باكوس، الإسكندرية",
+    shipping: 75,
+    engravePrice: 150,
+    makingDays: "7–10 أيام",
+    social: [
+      { type: "facebook", url: "https://www.facebook.com/profile.php?id=100045248484262" },
+      { type: "instagram", url: "https://www.instagram.com/mofed_store" },
+      { type: "tiktok", url: "https://www.tiktok.com/@mofed.store" }
+    ]
+  },
+  content: {
+    strip: "شحن لكل محافظات مصر • الدفع عند الاستلام متاح",
+    hero: {
+      eyebrow: "Hand Made Leather • إسكندرية",
+      title: "جلد طبيعي،\nمتخيّط بإيد.",
+      text: "شنط ومحافظ وجرابات بتتقص وتتخيط قطعة قطعة في ورشتنا. اختار اللون والخيط، ونحفرلك حروف اسمك.",
+      img: PH("hero-craft.jpg"),
+      btn1: "تسوّق الآن",
+      btn2: "فصّل قطعتك"
+    },
+    trust: [
+      { title: "جلد طبيعي 100%", text: "خامات مختارة بإيدينا" },
+      { title: "خياطة يدوية", text: "غرزة غرزة بخيط شمع" },
+      { title: "شحن لكل مصر", text: "لحد باب البيت" },
+      { title: "حفر اسمك", text: "هدية ما تتنسيش" }
+    ],
+    story: {
+      eyebrow: "من الورشة",
+      title: "كل قطعة ليها حكاية،\nوبتبدأ من جلدة.",
+      text: "في ورشتنا في إسكندرية بنختار الجلد، نقصّه، ونخيّطه بالإيد بخيط مشمّع عشان يعيش معاك سنين. مفيش خط إنتاج، فيه صنايعي بيهتم بكل تفصيلة.",
+      img: PH("workshop.jpg"),
+      img2: PH("tools.jpg")
+    },
+    steps: [
+      { title: "بتختار", text: "القطعة واللون ولون الخيط" },
+      { title: "بنأكد معاك", text: "على الواتساب قبل ما نبدأ" },
+      { title: "بنقص ونخيّط", text: "بإيدينا في الورشة" },
+      { title: "بيوصلك", text: "متغلّف كهدية لحد بابك" }
+    ],
+    custom: {
+      title: "اسمك محفور على الجلد",
+      text: "ضيف حروف اسمك أو اسم حد بتحبه على أي قطعة، وخليها هدية مالهاش زي.",
+      img: PH("cardholder-watch.jpg"),
+      btn: "اختار قطعتك"
+    },
+    footer: "شغل جلد طبيعي يدوي من إسكندرية. كل قطعة بتتعمل مخصوص ليك."
+  },
   categories: [
-    { id: "shoes", name: "كوتشيات وأحذية", icon: "👞" },
-    { id: "bags", name: "شنط", icon: "👜" },
-    { id: "wallets", name: "محافظ", icon: "👛" }
+    { id: "bags", name: "شنط", desc: "شنط يد وكتف وضهر من جلد طبيعي.", img: PH("bag-tote.jpg"), shape: "bag", on: true },
+    { id: "wallets", name: "محافظ وكارتات", desc: "محافظ وكارت هولدر رفيعة تعيش معاك.", img: PH("wallet-zip-keys.jpg"), shape: "wallet", on: true },
+    { id: "cases", name: "جرابات", desc: "جرابات موبايل جلد بتتفصّل على موديلك.", img: PH("phone-case.jpg"), shape: "case", on: true },
+    { id: "keychains", name: "ميداليات", desc: "ميداليات جلد بحروف اسمك.", img: PH("keychain-sunglasses.jpg"), shape: "keychain", on: true },
+    { id: "accessories", name: "اكسسوارات", desc: "تفاصيل صغيرة من جلد طبيعي.", img: PH("keychains-pouches.jpg"), shape: "none", on: true }
   ],
   colors: [
     { id: "cognac", name: "كونياك", hex: "#9a5b2c", on: true },
@@ -34,8 +77,7 @@ const SEED = {
     { id: "tan", name: "جملي فاتح", hex: "#c68b54", on: true },
     { id: "olive", name: "زيتي", hex: "#5c5a32", on: true },
     { id: "burgundy", name: "نبيتي", hex: "#6b1f2a", on: true },
-    { id: "navy", name: "كحلي", hex: "#22304a", on: true },
-    { id: "cream", name: "أوف وايت", hex: "#e8dcc8", on: true }
+    { id: "navy", name: "كحلي", hex: "#22304a", on: true }
   ],
   stitches: [
     { id: "match", name: "نفس اللون", hex: null },
@@ -45,57 +87,203 @@ const SEED = {
     { id: "red", name: "أحمر", hex: "#b4302a" },
     { id: "black", name: "أسود", hex: "#141414" }
   ],
-  soles: [
-    { id: "white", name: "أبيض", hex: "#f2efe9" },
-    { id: "gum", name: "عسلي", hex: "#b9773a" },
-    { id: "black", name: "أسود", hex: "#1a1a1a" }
-  ],
+  soles: [],
   materials: [
     { id: "smooth", name: "جلد طبيعي ناعم", add: 0 },
     { id: "suede", name: "شمواه", add: 200 },
     { id: "croc", name: "محفور كروكو", add: 450 }
   ],
   products: [
-    { id: "p1", cat: "shoes", shape: "shoe", name: "كوتشي كلاسيك", price: 1850, best: true, img: "",
-      desc: "كوتشي جلد طبيعي بالكامل، نعل مطاط مخيط، بطانة جلد طرية. بيتفصّل على مقاسك في 7–10 أيام.", sizes: [39, 40, 41, 42, 43, 44, 45] },
-    { id: "p2", cat: "shoes", shape: "shoe", name: "سنيكرز لو كات", price: 1650, img: "",
-      desc: "خفيف ومريح للبس اليومي، جلد ناعم ونعل أبيض.", sizes: [38, 39, 40, 41, 42, 43, 44] },
-    { id: "p3", cat: "shoes", shape: "shoe", name: "ديربي رسمي", price: 2400, best: true, img: IMG("1614252235316-8c857d38b5f4"),
-      desc: "حذاء رسمي متخيط يدوي، مناسب للفرح والشغل.", sizes: [40, 41, 42, 43, 44, 45] },
-    { id: "p4", cat: "bags", shape: "bag", name: "شنطة توت كبيرة", price: 2200, best: true, img: "",
-      desc: "شنطة يد واسعة تشيل لابتوب 15 بوصة، جيب داخلي بسوستة.", sizes: null },
-    { id: "p5", cat: "bags", shape: "bag", name: "شنطة كروس", price: 1400, img: "",
-      desc: "شنطة كتف صغيرة بحزام قابل للتعديل.", sizes: null },
-    { id: "p6", cat: "bags", shape: "bag", name: "باك باك جلد", price: 2900, img: "",
-      desc: "شنطة ضهر جلد سميك، تعيش معاك سنين.", sizes: null },
-    { id: "p7", cat: "wallets", shape: "wallet", name: "محفظة بايفولد", price: 650, best: true, img: IMG("1627123424574-724758594e93"),
-      desc: "محفظة رجالي 8 كروت + جيب فلوس. أشهر هدية عندنا.", sizes: null },
-    { id: "p8", cat: "wallets", shape: "wallet", name: "كارت هولدر", price: 380, img: "",
-      desc: "رفيعة جداً، 4 كروت، تدخل الجيب الأمامي.", sizes: null }
+    { id: "p1", cat: "bags", name: "شنطة توت جلد طبيعي", price: 2200, best: true, on: true, imgs: [PH("bag-tote.jpg")],
+      desc: "شنطة يد واسعة تشيل لابتوب 15 بوصة، جيب داخلي بسوستة وبطانة قماش متينة." },
+    { id: "p2", cat: "bags", name: "شنطة كروس صغيرة", price: 1400, on: true, imgs: [],
+      desc: "شنطة كتف صغيرة بحزام قابل للتعديل، تشيل الموبايل والمحفظة والمفاتيح." },
+    { id: "p3", cat: "wallets", name: "محفظة بسوستة", price: 550, best: true, on: true, imgs: [PH("wallet-zip-keys.jpg")],
+      desc: "محفظة صغيرة بسوستة حوالين منها، مكان للكروت والفكة والفلوس." },
+    { id: "p4", cat: "wallets", name: "كارت هولدر", price: 380, on: true, imgs: [PH("cardholder-keys.jpg")],
+      desc: "رفيعة جداً، 4 كروت + جيب في النص، تدخل الجيب الأمامي." },
+    { id: "p5", cat: "wallets", name: "محفظة كروت بغطا", price: 450, on: true, imgs: [PH("cardholder-watch.jpg")],
+      desc: "محفظة كروت بتتقفل، خياطة يدوية بخيط مشمّع." },
+    { id: "p6", cat: "cases", name: "جراب موبايل جلد", price: 450, best: true, on: true, imgs: [PH("phone-case.jpg")],
+      desc: "جراب جلد طبيعي بيتفصّل على موديل موبايلك. اكتب الموديل في الملاحظات." },
+    { id: "p7", cat: "keychains", name: "ميدالية جلد بحروف", price: 150, best: true, on: true, imgs: [PH("keychain-sunglasses.jpg")],
+      desc: "ميدالية جلد بحلقة معدن، ونحفرلك عليها الحروف اللي تختارها." },
+    { id: "p8", cat: "accessories", name: "بواتش جلد صغير", price: 300, on: true, imgs: [PH("keychains-pouches.jpg")],
+      desc: "بواتش بزرار للسماعة أو الفكة أو الحاجات الصغيرة." }
   ],
   offers: [
-    { id: "o1", title: "خصم الافتتاح على كل المحافظ", target: "wallets", percent: 20, ends: Date.now() + 1000 * 60 * 60 * 30, on: true },
-    { id: "o2", title: "الكوتشي الكلاسيك بسعر خاص", target: "p1", percent: 15, ends: Date.now() + 1000 * 60 * 60 * 8, on: true }
+    { id: "o1", title: "خصم الافتتاح على المحافظ", target: "wallets", percent: 20, ends: Date.now() + 1000 * 60 * 60 * 30, on: true },
+    { id: "o2", title: "جراب الموبايل بسعر خاص", target: "p6", percent: 15, ends: Date.now() + 1000 * 60 * 60 * 8, on: true }
   ],
   orders: []
 };
 
+/* =========================================================
+   طبقة البيانات
+   - FIREBASE_CONFIG متعبّي (firebase-config.js) ← Firestore + Firebase Auth
+   - فاضي ← ديمو على localStorage
+   Firestore:
+     shop/catalog       ← الكتالوج + الإعدادات + محتوى الواجهة في document واحد
+     orders/{id}        ← الطلب كامل (الأدمن بس)
+     track/{id}         ← الحالة بس، من غير بيانات شخصية (صفحة التتبع)
+     private/cloudinary ← مفاتيح رفع ومسح الصور (الأدمن بس)
+   ========================================================= */
+const CATALOG = ["settings", "content", "categories", "colors", "stitches", "soles", "materials", "products", "offers"];
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const FB = "https://www.gstatic.com/firebasejs/13.5.1/";
+
 window.DB = {
-  _k: (c) => "mofed_" + c,
-  all(c) {
-    try { const v = localStorage.getItem(this._k(c)); if (v) return JSON.parse(v); } catch {}
-    return JSON.parse(JSON.stringify(SEED[c] || []));
+  mode: window.FIREBASE_CONFIG ? "firebase" : "local",
+  cache: {},
+  orders: [],
+  user: null,
+  catalogMissing: false,
+
+  /* ---------- تشغيل ---------- */
+  async init({ admin = false } = {}) {
+    if (this.mode === "local") {
+      if (localStorage.getItem("mofed_schema_v") !== String(SCHEMA)) { this.reset(); try { localStorage.setItem("mofed_schema_v", SCHEMA); } catch {} }
+      CATALOG.forEach((c) => (this.cache[c] = this._ls(c)));
+      this.orders = this._ls("orders");
+      return this._apply();
+    }
+    const cfg = window.FIREBASE_CONFIG;
+    if (!this._F) {
+      const [A, F, U] = await Promise.all([import(FB + "firebase-app.js"), import(FB + "firebase-firestore.js"), admin ? import(FB + "firebase-auth.js") : null]);
+      const app = A.initializeApp(cfg);
+      this._F = F; this._db = F.getFirestore(app);
+      if (cfg.emulator) F.connectFirestoreEmulator(this._db, location.hostname, 8080);
+      if (admin) {
+        this._U = U; this._auth = U.getAuth(app);
+        if (cfg.emulator) U.connectAuthEmulator(this._auth, `http://${location.hostname}:9099`, { disableWarnings: true });
+        await new Promise((res) => U.onAuthStateChanged(this._auth, (u) => { this.user = u; res(); }));
+      }
+    }
+    await this._loadCatalog();
   },
-  setAll(c, rows) { try { localStorage.setItem(this._k(c), JSON.stringify(rows)); } catch {} },
-  save(c, row) { const rows = this.all(c); const i = rows.findIndex((r) => r.id === row.id); i >= 0 ? (rows[i] = row) : rows.unshift(row); this.setAll(c, rows); return row; },
-  remove(c, id) { this.setAll(c, this.all(c).filter((r) => r.id !== id)); },
-  reset() { Object.keys(SEED).forEach((c) => localStorage.removeItem(this._k(c))); }
+  async _loadCatalog() {
+    const snap = await this._F.getDoc(this._ref("shop", "catalog"));
+    const d = snap.exists() ? snap.data() : {};
+    /* أول مرة، أو نسخة قديمة من البيانات التجريبية ← نستخدم البيانات المبدئية لحد ما الأدمن يدخل */
+    this.catalogMissing = !snap.exists() || d.schema !== SCHEMA;
+    const src = this.catalogMissing ? {} : d;
+    CATALOG.forEach((c) => (this.cache[c] = src[c] ?? clone(SEED[c] ?? [])));
+    this._apply();
+  },
+  /* الإعدادات (واتساب، شحن...) تتطبّق على SHOP عشان كل الصفحات تقراها */
+  _apply() {
+    const s = this.cache.settings || {};
+    this.cache.settings = { ...clone(SEED.settings), ...s };
+    this.cache.content = { ...clone(SEED.content), ...(this.cache.content || {}) };
+    Object.assign(SHOP, this.cache.settings);
+  },
+
+  /* ---------- الكتالوج: القراءة فورية من الذاكرة، الحفظ async ---------- */
+  all(c) { return c === "orders" ? this.orders : (this.cache[c] ??= clone(SEED[c] ?? [])); },
+  async setAll(c, rows) { this.cache[c] = rows; await this._persist(c); },
+  async save(c, row) {
+    const rows = this.all(c), i = rows.findIndex((r) => r.id === row.id);
+    i >= 0 ? (rows[i] = row) : rows.push(row);
+    await this._persist(c); return row;
+  },
+  async remove(c, id) { this.cache[c] = this.all(c).filter((r) => r.id !== id); await this._persist(c); },
+  async _persist(c) {
+    this._apply();
+    if (this.mode === "local") return this._lsSet(c, this.cache[c]);
+    try { await this._saveCatalog(); }
+    catch (e) { await this._loadCatalog().catch(() => {}); throw e; } // رجّع آخر نسخة محفوظة
+  },
+  async _saveCatalog() {
+    const data = { schema: SCHEMA, updatedAt: Date.now() };
+    CATALOG.forEach((c) => (data[c] = this.all(c)));
+    await this._F.setDoc(this._ref("shop", "catalog"), data);
+    this.catalogMissing = false;
+  },
+
+  /* ---------- الطلبات ---------- */
+  async addOrder(o) {
+    if (this.mode === "local") { this.orders = [o, ...this._ls("orders")]; return this._lsSet("orders", this.orders); }
+    const b = this._F.writeBatch(this._db);
+    b.set(this._ref("orders", o.id), o);
+    b.set(this._ref("track", o.id), { status: o.status, createdAt: o.createdAt, total: o.total });
+    await b.commit();
+  },
+  async getTrack(id) {
+    if (this.mode === "local") { const o = this._ls("orders").find((x) => x.id === id); return o ? { status: o.status, createdAt: o.createdAt, total: o.total } : null; }
+    const s = await this._F.getDoc(this._ref("track", id));
+    return s.exists() ? s.data() : null;
+  },
+  /* الأدمن: الطلبات الجديدة بتظهر لوحدها من غير refresh */
+  watchOrders(cb, onErr) {
+    if (this.mode === "local") { this.orders = this._ls("orders"); return cb(); }
+    const F = this._F, q = F.query(F.collection(this._db, "orders"), F.orderBy("createdAt", "desc"), F.limit(1000));
+    this._unwatch?.();
+    this._unwatch = F.onSnapshot(q, (s) => { this.orders = s.docs.map((d) => d.data()); cb(); }, onErr);
+  },
+  async setOrderStatus(id, status) {
+    const o = this.orders.find((x) => x.id === id); if (o) o.status = status;
+    if (this.mode === "local") return this._lsSet("orders", this.orders);
+    const b = this._F.writeBatch(this._db);
+    b.update(this._ref("orders", id), { status });
+    b.update(this._ref("track", id), { status });
+    await b.commit();
+  },
+  async deleteOrder(id) {
+    this.orders = this.orders.filter((x) => x.id !== id);
+    if (this.mode === "local") return this._lsSet("orders", this.orders);
+    const b = this._F.writeBatch(this._db);
+    b.delete(this._ref("orders", id));
+    b.delete(this._ref("track", id));
+    await b.commit();
+  },
+
+  /* ---------- بيانات خاصة بالأدمن (مفاتيح Cloudinary) ---------- */
+  async getPrivate(id) {
+    if (this.mode === "local") return this._ls("private_" + id) || null;
+    const s = await this._F.getDoc(this._ref("private", id));
+    return s.exists() ? s.data() : null;
+  },
+  async setPrivate(id, data) {
+    if (this.mode === "local") return this._lsSet("private_" + id, data);
+    await this._F.setDoc(this._ref("private", id), data);
+  },
+
+  /* ---------- دخول الأدمن ---------- */
+  isAdmin() { return this.mode === "local" ? sessionStorage.getItem("mofed_admin") === "1" : !!this.user; },
+  async login(email, pass) {
+    if (this.mode === "local") {
+      if (pass !== SHOP.adminPass) throw new Error("wrong-password");
+      return sessionStorage.setItem("mofed_admin", "1");
+    }
+    this.user = (await this._U.signInWithEmailAndPassword(this._auth, email, pass)).user;
+  },
+  async logout() {
+    this._unwatch?.(); this._unwatch = null;
+    if (this.mode === "local") return sessionStorage.removeItem("mofed_admin");
+    await this._U.signOut(this._auth); this.user = null;
+  },
+  /* أول دخول للأدمن: يرفع البيانات المبدئية لو الكتالوج لسه مش موجود أو قديم */
+  async seedIfMissing() { if (this.mode === "firebase" && this.catalogMissing) await this._saveCatalog(); },
+
+  _ref(c, id) { return this._F.doc(this._db, c, id); },
+  /* ---------- localStorage (وضع الديمو) ---------- */
+  _ls(c) {
+    try { const v = localStorage.getItem("mofed_" + c); if (v) return JSON.parse(v); } catch {}
+    return c in SEED ? clone(SEED[c]) : null;
+  },
+  _lsSet(c, rows) { try { localStorage.setItem("mofed_" + c, JSON.stringify(rows)); } catch {} },
+  reset() { [...Object.keys(SEED), "private_cloudinary"].forEach((c) => localStorage.removeItem("mofed_" + c)); CATALOG.forEach((c) => (this.cache[c] = clone(SEED[c] ?? []))); this.orders = []; this._apply(); }
 };
 
 /* ---------- helpers shared by store + admin ---------- */
 window.fmt = (n) => Number(n).toLocaleString("en-US") + " " + SHOP.currency;
 window.uid = (p) => p + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
 window.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+window.nl2br = (s) => esc(s).replace(/\n/g, "<br>");
+window.pImgs = (p) => (p.imgs && p.imgs.length ? p.imgs : p.img ? [p.img] : []);
+/* صور Cloudinary: نطلب مقاس مناسب بدل الصورة الأصلية التقيلة */
+window.imgUrl = (u, w) => (u && /res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(u) && w ? u.replace("/image/upload/", `/image/upload/f_auto,q_auto,c_limit,w_${w}/`) : u || "");
+window.catShape = (p) => p.shape || DB.all("categories").find((c) => c.id === p.cat)?.shape || "none";
 
 /* العرض الشغال على منتج معين (أكبر خصم) */
 window.activeOffer = (p, offers) => {
@@ -115,6 +303,17 @@ window.STATUSES = [
   { id: "shipped", name: "اتشحن", icon: "🚚" },
   { id: "delivered", name: "وصل", icon: "🎉" }
 ];
+
+window.SOCIALS = {
+  facebook: ["فيسبوك", '<path fill="currentColor" d="M14 22v-8h3l.5-3.5H14V8.3c0-1 .5-2 2-2h1.6V3.2S16.2 3 14.8 3C12 3 10.2 4.7 10.2 7.8v2.7H7V14h3.2v8z"/>'],
+  instagram: ["إنستجرام", '<g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.3" cy="6.7" r="1.3" fill="currentColor"/>'],
+  tiktok: ["تيك توك", '<path fill="none" stroke="currentColor" stroke-width="2.4" d="M13.5 2.5V16a4 4 0 1 1-4-4M13.5 2.5c.2 3.3 2.5 5.5 6 5.6"/>'],
+  youtube: ["يوتيوب", '<rect x="2.5" y="5.5" width="19" height="13" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M10 9v6l5-3z"/>'],
+  x: ["X", '<path fill="currentColor" d="M4 3h4.5l4 5.6L17 3h3l-6 7.3L21 21h-4.5l-4.4-6.1L7 21H4l6.6-8z"/>'],
+  whatsapp: ["واتساب", '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 21l1.4-4.8A9 9 0 1 1 7.9 19.6z"/><path fill="currentColor" d="M8.7 7.3c.5-.4 1-.3 1.3.2l.8 1.5c.2.4.1.7-.2 1l-.6.7c.7 1.4 1.7 2.4 3.2 3.1l.8-.8c.3-.3.6-.3 1-.1l1.4.8c.5.3.6.8.2 1.3-.7.9-1.7 1.3-2.8 1-3-.8-5.2-3-6-5.8-.3-1.1 0-2.2.9-2.9z"/>'],
+  link: ["رابط", '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>']
+};
+window.socialIcon = (t) => `<svg viewBox="0 0 24 24" aria-hidden="true">${(SOCIALS[t] || SOCIALS.link)[1]}</svg>`;
 
 /* =========================================================
    معاينة حية بـ SVG — اللون والخامة والخياطة والحروف بتتغير فعلاً
@@ -167,6 +366,25 @@ window.preview = (shape, o) => {
     <path d="M72 262 L90 110" stroke="#fff" stroke-opacity=".12" stroke-width="8" stroke-linecap="round"/>
     ${initials(200, 210, 34)}</svg>`;
 
+  if (shape === "case") return `<svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">${defs}${shadow}
+    <rect x="128" y="18" width="144" height="252" rx="28" fill="${L}"/>
+    <rect x="128" y="18" width="144" height="252" rx="28" fill="${tex}"/>
+    <rect x="138" y="28" width="124" height="232" rx="21" fill="none" stroke="${S}" stroke-width="2" stroke-dasharray="5 4"/>
+    <rect x="148" y="38" width="56" height="62" rx="14" fill="#000" opacity=".55"/>
+    <circle cx="164" cy="56" r="9" fill="#222" stroke="#555"/><circle cx="188" cy="56" r="9" fill="#222" stroke="#555"/><circle cx="164" cy="82" r="9" fill="#222" stroke="#555"/>
+    <path d="M136 250 L136 46" stroke="#fff" stroke-opacity=".12" stroke-width="6" stroke-linecap="round"/>
+    ${initials(200, 210, 30)}</svg>`;
+
+  if (shape === "keychain") return `<svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">${defs}${shadow}
+    <circle cx="200" cy="52" r="30" fill="none" stroke="#b9b4aa" stroke-width="7"/>
+    <rect x="184" y="78" width="32" height="20" rx="4" fill="#a8a296"/>
+    <path d="M150 96 H250 Q262 96 262 108 V214 Q262 260 200 270 Q138 260 138 214 V108 Q138 96 150 96Z" fill="${L}"/>
+    <path d="M150 96 H250 Q262 96 262 108 V214 Q262 260 200 270 Q138 260 138 214 V108 Q138 96 150 96Z" fill="${tex}"/>
+    <path d="M154 108 H246 Q250 108 250 112 V212 Q250 250 200 258 Q150 250 150 212 V112 Q150 108 154 108Z" fill="none" stroke="${S}" stroke-width="2" stroke-dasharray="5 4"/>
+    <circle cx="200" cy="120" r="6" fill="#000" opacity=".35"/>
+    ${initials(200, 200, 34)}</svg>`;
+
+  if (shape !== "wallet") return "";
   return `<svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">${defs}${shadow}
     <rect x="70" y="70" width="260" height="190" rx="18" fill="${L}"/>
     <rect x="70" y="70" width="260" height="190" rx="18" fill="${tex}"/>

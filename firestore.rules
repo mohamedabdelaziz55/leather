@@ -1,0 +1,62 @@
+rules_version = '2';
+// قواعد الحماية — بتتنشر من Firebase Console ← Firestore ← Rules
+// الـ UID ده بتاع حساب الأدمن (من Authentication ← Users)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && request.auth.uid in ['J2UKbyWbk6QrFuacGZKXCAIEIB43'];
+    }
+    function shortStr(v, max) { return v is string && v.size() <= max; }
+
+    // الكتالوج: أي حد يقراه، الأدمن بس يعدّله
+    match /shop/catalog {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // الطلبات: الزبون يعمل طلب جديد بس، والأدمن بس يقرا ويعدّل
+    match /orders/{orderId} {
+      allow create: if validOrder(orderId, request.resource.data);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // التتبع: حالة الطلب بس من غير بيانات شخصية
+    // get برقم الطلب مسموح، لكن list (عرض كل الطلبات) ممنوع
+    match /track/{orderId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['status', 'createdAt', 'total'])
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt is number
+        && request.resource.data.total is number
+        && existsAfter(/databases/$(database)/documents/orders/$(orderId));
+      allow update, delete: if isAdmin();
+    }
+
+    // مفاتيح Cloudinary (رفع ومسح الصور): الأدمن بس يقرا ويكتب
+    match /private/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    function validOrder(id, d) {
+      return id.matches('MF[0-9]{6}')
+        && d.keys().hasOnly(['id', 'createdAt', 'status', 'customer', 'pay', 'shipping', 'total', 'items'])
+        && d.id == id
+        && d.status == 'new'
+        && d.createdAt is number
+        && d.total is number
+        && d.shipping is number
+        && shortStr(d.pay, 60)
+        && d.customer is map
+        && d.customer.keys().hasOnly(['name', 'phone', 'city', 'addr'])
+        && shortStr(d.customer.name, 100)
+        && shortStr(d.customer.phone, 30)
+        && shortStr(d.customer.city, 60)
+        && shortStr(d.customer.addr, 400)
+        && d.items is list
+        && d.items.size() > 0
+        && d.items.size() <= 30;
+    }
+  }
+}

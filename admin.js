@@ -1,112 +1,373 @@
-(() => {
+/* =========================================================
+   Mofed Store — لوحة التحكم
+   كل اللي بيظهر في الموقع بيتعدّل من هنا.
+   ========================================================= */
+(async () => {
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const app = $("#app");
-  let view = "orders";
-  let tt; const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 1800); };
-  const authed = () => sessionStorage.getItem("mofed_admin") === "1";
+  const fb = DB.mode === "firebase";
+  let view = "orders", pCat = "all", oFilter = "all";
+  let tt; const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2200); };
+  const run = async (p, ok) => {
+    try { await p; if (ok) toast(ok); return true; }
+    catch (e) { console.error(e); toast(e?.code === "permission-denied" ? "الحساب ده مش مسموحله يعدّل" : "ما اتحفظش، اتأكد من النت وجرّب تاني"); render(); return false; }
+  };
+  const SHAPES = [["bag", "شنطة"], ["wallet", "محفظة"], ["case", "جراب موبايل"], ["keychain", "ميدالية"], ["none", "من غير معاينة"]];
 
+  /* =========================================================
+     Cloudinary: رفع ومسح الصور
+     المفاتيح محفوظة في Firestore (private/cloudinary) والأدمن بس يقدر يقراها
+     ========================================================= */
+  const CLD = {
+    cfg: null,
+    async load() { try { this.cfg = await DB.getPrivate("cloudinary"); } catch (e) { console.error(e); } return this.cfg; },
+    ready() { return !!(this.cfg?.cloud && this.cfg?.key && this.cfg?.secret); },
+    async sign(params) {
+      const str = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join("&") + this.cfg.secret;
+      const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(str));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    },
+    async call(action, params, file) {
+      const p = { ...params, timestamp: Math.floor(Date.now() / 1000) };
+      const fd = new FormData();
+      Object.entries(p).forEach(([k, v]) => fd.append(k, v));
+      fd.append("api_key", this.cfg.key); fd.append("signature", await this.sign(p));
+      if (file) fd.append("file", file);
+      const r = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(this.cfg.cloud)}/image/${action}`, { method: "POST", body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error) throw new Error(j.error?.message || "cloudinary " + r.status);
+      return j;
+    },
+    async upload(file) { return (await this.call("upload", { folder: "mofed-store" }, await shrink(file))).secure_url; },
+    /* public_id من رابط الصورة — صور الحساب ده بس */
+    pid(url) {
+      if (!this.cfg?.cloud || typeof url !== "string") return null;
+      const m = url.match(/^https:\/\/res\.cloudinary\.com\/([^/]+)\/image\/upload\/(?:.*?\/)?v\d+\/(.+?)\.[a-z0-9]+$/i);
+      return m && m[1] === this.cfg.cloud ? decodeURIComponent(m[2]) : null;
+    },
+    async destroy(url) { const id = this.pid(url); if (id) await this.call("destroy", { public_id: id, invalidate: true }); }
+  };
+  /* تصغير الصورة قبل الرفع (أقصى 2000 بكسل) عشان المساحة المجانية تكفي */
+  async function shrink(file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      if (k === 1 && file.size < 1.5e6) return file;
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      return await new Promise((res) => c.toBlob((b) => res(b || file), "image/jpeg", 0.86));
+    } catch { return file; }
+  }
+  /* كل الصور المستخدمة في الموقع دلوقتي */
+  function usedImgs() {
+    const s = new Set();
+    DB.all("products").forEach((p) => pImgs(p).forEach((u) => s.add(u)));
+    DB.all("categories").forEach((c) => c.img && s.add(c.img));
+    const walk = (o) => { if (!o) return; if (typeof o === "string") { if (/^https?:|^assets\//.test(o)) s.add(o); return; } if (typeof o === "object") Object.values(o).forEach(walk); };
+    walk(DB.all("content"));
+    return s;
+  }
+  /* امسح من Cloudinary أي صورة مش مستخدمة في أي حتة في الموقع */
+  async function cleanup(urls) {
+    if (!CLD.ready()) return;
+    const used = usedImgs();
+    const gone = [...new Set(urls)].filter((u) => u && !used.has(u) && CLD.pid(u));
+    const res = await Promise.allSettled(gone.map((u) => CLD.destroy(u)));
+    const bad = res.filter((r) => r.status === "rejected");
+    if (bad.length) { console.error(bad); toast(`ما قدرتش أمسح ${bad.length} صورة من Cloudinary`); }
+  }
+  /* الصور اللي اترفعت في الفورم المفتوح ولسه ما اتحفظتش */
+  let pending = [];
+  function closeSheet(saved) {
+    $("#overlay").classList.remove("show"); $("#sheet").classList.remove("show"); document.body.classList.remove("lock");
+    if (!saved && pending.length) cleanup(pending);
+    pending = [];
+  }
+  async function pickUpload(onUrl, btn) {
+    if (!CLD.ready()) { toast("اربط Cloudinary من الإعدادات الأول، أو حط رابط صورة"); return; }
+    const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = !!btn?.dataset.multi;
+    inp.onchange = async () => {
+      const files = [...inp.files]; if (!files.length) return;
+      const label = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = "جاري الرفع…"; }
+      for (const f of files) {
+        try { const u = await CLD.upload(f); pending.push(u); onUrl(u); }
+        catch (e) { console.error(e); toast("الصورة ما اترفعتش: " + (e.message || "")); }
+      }
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+    };
+    inp.click();
+  }
+  /* حقل صورة واحدة: معاينة + رفع + رابط + شيل */
+  const imgField = (name, url, label) => `<div class="imgf" data-imgf="${name}"><span class="lbl">${esc(label)}</span>
+    <div class="imgf-row"><div class="imgf-th">${url ? `<img src="${esc(imgUrl(url, 200))}" alt="">` : "<small>مفيش صورة</small>"}</div>
+    <div class="imgf-ctl"><input class="input" name="${name}" value="${esc(url)}" dir="ltr" placeholder="رابط صورة (أو ارفع)">
+      <div style="display:flex;gap:6px"><button type="button" class="btn sm" data-up="${name}">ارفع صورة</button><button type="button" class="btn sm ghost" data-clear="${name}">شيل</button></div></div></div></div>`;
+  function wireImgFields(form) {
+    $$("[data-imgf]", form).forEach((box) => {
+      const inp = $("input", box), th = $(".imgf-th", box);
+      const show = () => (th.innerHTML = inp.value ? `<img src="${esc(imgUrl(inp.value, 200))}" alt="">` : "<small>مفيش صورة</small>");
+      inp.addEventListener("change", show);
+      $("[data-up]", box).onclick = (e) => pickUpload((u) => { inp.value = u; show(); }, e.target);
+      $("[data-clear]", box).onclick = () => { inp.value = ""; show(); };
+    });
+  }
+
+  /* =========================================================
+     الدخول
+     ========================================================= */
   function login() {
     app.innerHTML = `<div class="login"><form id="lf">
-      <img src="assets/mark.svg" alt="Mofed Store" width="84" height="84" style="margin:0 auto">
-      <h1>لوحة التحكم</h1><p>ديمو: الباسورد <b dir="ltr">${SHOP.adminPass}</b><br>(في النسخة النهائية دخول بإيميل وباسورد من Firebase)</p>
-      <label class="field"><input id="lp" type="password" placeholder="الباسورد" autofocus></label>
-      <button class="btn block">دخول</button></form></div>`;
-    $("#lf").onsubmit = (e) => { e.preventDefault(); if ($("#lp").value === SHOP.adminPass) { sessionStorage.setItem("mofed_admin", "1"); render(); } else toast("باسورد غلط"); };
+      <img src="assets/logo-sm.jpg" alt="Mofed Store" width="96" height="96" style="margin:0 auto;border-radius:14px">
+      <h1>لوحة التحكم</h1>
+      ${fb ? `<p>ادخل بإيميل وباسورد الأدمن</p>
+        <label class="field"><input id="le" type="email" placeholder="الإيميل" dir="ltr" autocomplete="username" required autofocus></label>`
+        : `<p>ديمو: الباسورد <b dir="ltr">${SHOP.adminPass}</b></p>`}
+      <label class="field"><input id="lp" type="password" placeholder="الباسورد" dir="ltr" autocomplete="current-password" required ${fb ? "" : "autofocus"}></label>
+      <button class="btn block" id="lb">دخول</button></form></div>`;
+    $("#lf").onsubmit = async (e) => {
+      e.preventDefault();
+      const b = $("#lb"); b.disabled = true; b.textContent = "…";
+      try { await DB.login($("#le")?.value.trim(), $("#lp").value); await afterLogin(); }
+      catch (err) {
+        console.error(err); b.disabled = false; b.textContent = "دخول";
+        toast(/network/.test(err?.code) ? "مفيش نت" : err?.code === "auth/too-many-requests" ? "محاولات كتير، استنى شوية" : "الإيميل أو الباسورد غلط");
+      }
+    };
+  }
+  async function afterLogin() {
+    try { await DB.seedIfMissing(); } catch (e) { console.error(e); toast("الحساب ده مش أدمن"); await DB.logout(); return login(); }
+    await CLD.load();
+    let known = null;
+    DB.watchOrders(() => {
+      const nw = DB.orders.filter((o) => o.status === "new").map((o) => o.id);
+      const fresh = known ? DB.orders.filter((o) => o.status === "new" && !known.has(o.id)) : [];
+      if (fresh.length) alertNew(fresh);
+      known = new Set(nw);
+      document.title = (nw.length ? `(${nw.length}) ` : "") + "لوحة التحكم | Mofed Store";
+      if (["orders", "customers"].includes(view) && !$("#sheet").classList.contains("show") && !document.activeElement?.matches?.("input,textarea,select")) render();
+    }, (e) => { console.error(e); toast("مش قادر أجيب الطلبات"); });
+    render();
   }
 
+  /* =========================================================
+     إشعارات الطلبات الجديدة: نوتيفيكيشن + صوت طول ما لوحة التحكم مفتوحة
+     ========================================================= */
+  const canNotify = "Notification" in window;
+  function beep() {
+    try {
+      const a = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.18].forEach((t, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(a.destination);
+        g.gain.setValueAtTime(0.0001, a.currentTime + t); g.gain.exponentialRampToValueAtTime(0.3, a.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + t + 0.35);
+        o.start(a.currentTime + t); o.stop(a.currentTime + t + 0.4); });
+    } catch {}
+  }
+  function alertNew(list) {
+    toast(list.length > 1 ? `🆕 وصل ${list.length} طلبات جديدة` : "🆕 وصل طلب جديد");
+    beep();
+    if (canNotify && Notification.permission === "granted") list.slice(0, 3).forEach((o) => {
+      try {
+        const n = new Notification("🆕 طلب جديد — Mofed Store", { body: `#${o.id} • ${o.customer?.name || ""} • ${fmt(o.total || 0)}\n${(o.items || []).map((i) => i.qty + "× " + i.name).join("، ")}`, icon: "assets/icon-192.png", tag: o.id });
+        n.onclick = () => { window.focus(); view = "orders"; render(); n.close(); };
+      } catch {}
+    });
+  }
+  const bell = () => !canNotify ? "" : Notification.permission === "granted" ? `<span title="الإشعارات شغالة">🔔</span>`
+    : Notification.permission === "denied" ? `<span title="الإشعارات مقفولة من إعدادات المتصفح">🔕</span>` : `<a href="#" id="notifyOn">🔔 فعّل الإشعارات</a>`;
+
+  /* =========================================================
+     الإطار
+     ========================================================= */
   function shell(inner) {
-    const orders = DB.all("orders");
+    const orders = DB.orders;
     const today = orders.filter((o) => new Date(o.createdAt).toDateString() === new Date().toDateString());
     const nw = orders.filter((o) => o.status === "new").length;
-    const tabs = [["orders", `📦 الطلبات${nw ? ` (${nw})` : ""}`], ["products", "👜 المنتجات"], ["offers", "🔥 العروض"], ["colors", "🎨 الألوان"]];
+    const tabs = [["orders", `الطلبات${nw ? ` (${nw})` : ""}`], ["customers", "العملاء"], ["products", "المنتجات"], ["categories", "الأقسام"], ["offers", "العروض"], ["content", "واجهة الموقع"], ["options", "الألوان والخامات"], ["settings", "الإعدادات"]];
     app.innerHTML = `<div class="bar"><div class="wrap bar-in">
-        <div class="logo light"><img src="assets/mark.svg" alt="" width="40" height="40"><span><b>لوحة التحكم</b><small>Mofed Store</small></span></div>
-        <a href="index.html" target="_blank">↗ فتح المتجر</a></div></div>
+        <div class="logo"><img src="assets/logo-sm.jpg" alt="" width="40" height="40"><span><b>لوحة التحكم</b><small>Mofed Store</small></span></div>
+        <span style="display:flex;gap:16px;align-items:center">${bell()}<a href="./" target="_blank">↗ فتح المتجر</a><a href="#" id="logout">خروج</a></span></div></div>
       <div class="wrap">
         <div class="atabs">${tabs.map(([id, n]) => `<button data-v="${id}" class="${view === id ? "on" : ""}">${n}</button>`).join("")}</div>
-        <div class="stats">
+        ${["orders", "customers"].includes(view) ? `<div class="stats">
           <div class="stat"><small>طلبات النهارده</small><b>${today.length}</b></div>
-          <div class="stat"><small>مبيعات النهارده</small><b>${fmt(today.reduce((a, o) => a + o.total, 0))}</b></div>
+          <div class="stat"><small>مبيعات النهارده</small><b>${fmt(today.reduce((a, o) => a + (o.total || 0), 0))}</b></div>
           <div class="stat"><small>طلبات جديدة</small><b>${nw}</b></div>
           <div class="stat"><small>تحت التشغيل</small><b>${orders.filter((o) => ["confirmed", "cutting", "sewing"].includes(o.status)).length}</b></div>
-        </div>
+        </div>` : ""}
         ${inner}
-        <p style="text-align:center;margin:-20px 0 40px"><button class="btn sm danger" id="reset">↺ رجّع بيانات الديمو</button></p>
+        ${fb ? "" : `<p style="text-align:center;margin:-20px 0 40px"><button class="btn sm danger" id="reset">↺ رجّع بيانات الديمو</button></p>`}
       </div>`;
   }
+  const waLink = (phone, text) => `https://wa.me/${String(phone).replace(/\D/g, "").replace(/^0/, "20")}?text=${encodeURIComponent(text)}`;
+  const sw = (attr, id, on) => `<label class="switch" title="ظاهر / مخفي"><input type="checkbox" ${attr}="${id}" ${on ? "checked" : ""}><span></span></label>`;
+  const updown = (attr, id) => `<span class="ud"><button class="btn sm ghost" ${attr}="${id}" data-dir="-1" title="لفوق" aria-label="لفوق">↑</button><button class="btn sm ghost" ${attr}="${id}" data-dir="1" title="لتحت" aria-label="لتحت">↓</button></span>`;
 
-  /* ---------- orders ---------- */
+  /* ---------- الطلبات ---------- */
   function orders() {
-    const list = DB.all("orders");
-    shell(`<div class="panel"><div class="panel-h"><h2>الطلبات</h2><small style="color:var(--muted)">غيّر الحالة والعميل يشوفها في صفحة التتبع</small></div>
+    const all = DB.orders, list = oFilter === "all" ? all : all.filter((o) => o.status === oFilter);
+    shell(`<div class="panel"><div class="panel-h"><h2>الطلبات (${all.length})</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="st" id="oFilter"><option value="all">كل الحالات</option>${STATUSES.map((s) => `<option value="${s.id}" ${oFilter === s.id ? "selected" : ""}>${s.icon} ${s.name} (${all.filter((o) => o.status === s.id).length})</option>`).join("")}</select>
+        <button class="btn sm ghost" id="expOrders">⬇ Excel</button></div></div>
       ${list.length ? list.map((o) => `<div class="rowi" style="align-items:flex-start">
         <div class="grow">
-          <b>#${o.id} • ${esc(o.customer.name)} ${o.status === "new" ? `<span class="pill new">جديد</span>` : ""}</b>
-          <small>${new Date(o.createdAt).toLocaleString("ar-EG")} • ${esc(o.customer.city)} • ${esc(o.pay)}</small>
-          <small>📍 ${esc(o.customer.addr)}</small>
-          <div class="order-items">${o.items.map((i) => `<div><b>${i.qty}× ${esc(i.name)}</b> — ${fmt(i.unit * i.qty)}<br><small>${esc(i.desc)}${i.note ? " • 📝 " + esc(i.note) : ""}</small></div>`).join("")}</div>
-          <small style="margin-top:6px"><b style="display:inline;color:var(--cognac)">الإجمالي: ${fmt(o.total)}</b></small>
+          <b>#${o.id} • ${esc(o.customer?.name)} ${o.status === "new" ? `<span class="pill new">جديد</span>` : ""}</b>
+          <small>${new Date(o.createdAt).toLocaleString("ar-EG")} • <span dir="ltr">${esc(o.customer?.phone)}</span> • ${esc(o.customer?.city)} • ${esc(o.pay)}</small>
+          <small>📍 ${esc(o.customer?.addr)}</small>
+          <div class="order-items">${(o.items || []).map((i) => `<div><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${esc(i.desc)}${i.note ? " • 📝 " + esc(i.note) : ""}</small></div>`).join("")}</div>
+          <small style="margin-top:6px"><b style="display:inline;color:var(--cognac)">الإجمالي: ${fmt(o.total || 0)}</b> (شامل شحن ${fmt(o.shipping || 0)})</small>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">
+        <div class="side-actions">
           <select class="st" data-status="${o.id}">${STATUSES.map((s) => `<option value="${s.id}" ${s.id === o.status ? "selected" : ""}>${s.icon} ${s.name}</option>`).join("")}</select>
-          <a class="btn sm wa" target="_blank" href="https://wa.me/${String(o.customer.phone).replace(/\D/g, "").replace(/^0/, "20")}?text=${encodeURIComponent(`أهلاً ${o.customer.name} 👋\nطلبك #${o.id} عندنا في ${SHOP.name}.`)}">واتساب العميل</a>
-        </div></div>`).join("") : `<div class="empty-s">لسه مفيش طلبات. افتح المتجر واعمل طلب تجريبي وهيظهر هنا على طول.</div>`}
+          <a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(o.customer?.phone, `أهلاً ${o.customer?.name} 👋\nطلبك #${o.id} عندنا في Mofed Store.`)}">واتساب العميل</a>
+          <button class="btn sm danger" data-del-order="${o.id}">حذف</button>
+        </div></div>`).join("") : `<div class="empty-s">${all.length ? "مفيش طلبات بالحالة دي." : "لسه مفيش طلبات. أول ما حد يطلب من المتجر هيظهر هنا على طول."}</div>`}
     </div>`);
+    $("#oFilter").onchange = (e) => { oFilter = e.target.value; render(); };
+    $("#expOrders").onclick = () => csv(`orders-${today()}.csv`, ["رقم الطلب", "التاريخ", "الحالة", "الاسم", "الموبايل", "المحافظة", "العنوان", "الدفع", "المنتجات", "الشحن", "الإجمالي"],
+      DB.orders.map((o) => [o.id, new Date(o.createdAt).toLocaleString("ar-EG"), STATUSES.find((s) => s.id === o.status)?.name, o.customer?.name, o.customer?.phone, o.customer?.city, o.customer?.addr, o.pay,
+        (o.items || []).map((i) => `${i.qty}× ${i.name} (${i.desc})`).join(" | "), o.shipping, o.total]));
   }
 
-  /* ---------- products ---------- */
+  /* ---------- العملاء ---------- */
+  function customersList() {
+    const m = new Map();
+    [...DB.orders].sort((a, b) => a.createdAt - b.createdAt).forEach((o) => {
+      const key = String(o.customer?.phone || "").replace(/\D/g, "").replace(/^20/, "0") || o.id;
+      const c = m.get(key) || { ...o.customer, phone: o.customer?.phone, orders: 0, total: 0, first: o.createdAt, last: 0 };
+      Object.assign(c, { name: o.customer?.name || c.name, city: o.customer?.city || c.city, addr: o.customer?.addr || c.addr });
+      c.orders++; c.total += o.total || 0; c.last = o.createdAt; m.set(key, c);
+    });
+    return [...m.values()].sort((a, b) => b.last - a.last);
+  }
+  function customers() {
+    const list = customersList();
+    shell(`<div class="panel"><div class="panel-h"><h2>العملاء (${list.length})</h2><button class="btn sm ghost" id="expCust">⬇ تحميل Excel</button></div>
+      ${list.length ? `<div class="table"><table><thead><tr><th>الاسم</th><th>الموبايل</th><th>المحافظة</th><th>الطلبات</th><th>إجمالي المشتريات</th><th>آخر طلب</th><th></th></tr></thead><tbody>
+        ${list.map((c) => `<tr><td><b>${esc(c.name)}</b><small>${esc(c.addr)}</small></td><td dir="ltr">${esc(c.phone)}</td><td>${esc(c.city)}</td><td>${c.orders}</td><td>${fmt(c.total)}</td><td>${new Date(c.last).toLocaleDateString("ar-EG")}</td>
+          <td><a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(c.phone, `أهلاً ${c.name} 👋`)}">واتساب</a></td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty-s">بيانات العملاء بتتجمع لوحدها من الطلبات.</div>`}
+    </div>`);
+    $("#expCust").onclick = () => csv(`customers-${today()}.csv`, ["الاسم", "الموبايل", "المحافظة", "العنوان", "عدد الطلبات", "إجمالي المشتريات", "أول طلب", "آخر طلب"],
+      list.map((c) => [c.name, c.phone, c.city, c.addr, c.orders, c.total, new Date(c.first).toLocaleDateString("ar-EG"), new Date(c.last).toLocaleDateString("ar-EG")]));
+  }
+  const today = () => new Date().toISOString().slice(0, 10);
+  /* ملف CSV بيفتح في Excel بالعربي صح */
+  function csv(name, head, rows) {
+    const cell = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const text = "\uFEFF" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ---------- المنتجات ---------- */
   function products() {
-    const list = DB.all("products"), cats = DB.all("categories");
-    shell(`<div class="panel"><div class="panel-h"><h2>المنتجات (${list.length})</h2><button class="btn sm" data-edit="new">+ منتج جديد</button></div>
-      ${list.map((p) => `<div class="rowi"><img class="th" src="${esc(p.img || "assets/mark.svg")}" alt="" onerror="this.style.visibility='hidden'">
-        <div class="grow"><b>${esc(p.name)} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""}</b>
-          <small>${esc(cats.find((c) => c.id === p.cat)?.name)} • ${fmt(p.price)}${p.sizes ? " • مقاسات " + p.sizes[0] + "–" + p.sizes[p.sizes.length - 1] : ""}</small></div>
-        <button class="btn sm ghost" data-edit="${p.id}">تعديل</button></div>`).join("")}
+    const cats = DB.all("categories"), all = DB.all("products");
+    const list = pCat === "all" ? all : all.filter((p) => p.cat === pCat);
+    const catName = (id) => cats.find((c) => c.id === id)?.name || "⚠️ من غير قسم";
+    shell(`<div class="panel"><div class="panel-h"><h2>المنتجات (${all.length})</h2><button class="btn sm" data-edit="new">+ منتج جديد</button></div>
+      <div class="chips-a"><button class="${pCat === "all" ? "on" : ""}" data-pcat="all">الكل</button>${cats.map((c) => `<button class="${pCat === c.id ? "on" : ""}" data-pcat="${c.id}">${esc(c.name)} (${all.filter((p) => p.cat === c.id).length})</button>`).join("")}</div>
+      ${pCat === "all" ? `<p class="hint">عشان ترتّب المنتجات جوه القسم، اختار القسم من فوق واستخدم الأسهم.</p>` : ""}
+      ${list.length ? list.map((p) => { const im = pImgs(p)[0]; return `<div class="rowi ${p.on === false ? "dim" : ""}">
+        ${im ? `<img class="th" src="${esc(imgUrl(im, 160))}" alt="" onerror="this.style.visibility='hidden'">` : `<div class="th noth">${esc(p.name.slice(0, 2))}</div>`}
+        <div class="grow"><b>${esc(p.name)} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
+          <small>${esc(catName(p.cat))} • ${fmt(p.price)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.join("، ")) : ""}</small></div>
+        ${pCat !== "all" ? updown("data-pmove", p.id) : ""}
+        ${sw("data-toggle-product", p.id, p.on !== false)}
+        <button class="btn sm ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("") : `<div class="empty-s">مفيش منتجات هنا.</div>`}
     </div>`);
   }
   function editProduct(id) {
     const cats = DB.all("categories");
-    const p = id === "new" ? { id: uid("p"), cat: "shoes", shape: "shoe", name: "", price: 0, desc: "", img: "", sizes: null, best: false } : DB.all("products").find((x) => x.id === id);
+    if (!cats.length) return toast("اعمل قسم الأول");
+    const orig = id === "new" ? { id: uid("p"), cat: pCat !== "all" ? pCat : cats[0].id, name: "", price: 0, desc: "", imgs: [], sizes: null, best: false, on: true } : DB.all("products").find((x) => x.id === id);
+    let imgs = [...pImgs(orig)];
     openSheet(`<div class="head"><h2>${id === "new" ? "منتج جديد" : "تعديل المنتج"}</h2><button class="x" data-close>✕</button></div>
       <div class="scroll"><form class="form" id="pf">
-        <label class="field"><span>اسم المنتج *</span><input name="name" value="${esc(p.name)}" required></label>
+        <label class="field"><span>اسم المنتج *</span><input name="name" value="${esc(orig.name)}" required></label>
         <div class="row2">
-          <label class="field"><span>القسم</span><select name="cat">${cats.map((c) => `<option value="${c.id}" ${c.id === p.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
-          <label class="field"><span>السعر (ج.م) *</span><input name="price" type="number" min="0" value="${p.price}" required></label>
+          <label class="field"><span>القسم</span><select name="cat">${cats.map((c) => `<option value="${c.id}" ${c.id === orig.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+          <label class="field"><span>السعر (ج.م) *</span><input name="price" type="number" min="0" value="${orig.price}" required></label>
         </div>
-        <label class="field"><span>الوصف</span><textarea name="desc">${esc(p.desc)}</textarea></label>
-        <label class="field"><span>رابط الصورة</span><input name="img" value="${esc(p.img)}" dir="ltr" placeholder="https://…"></label>
-        <div class="note">📷 في النسخة النهائية هنا هيبقى زرار "ارفع صورة" يرفعها على Cloudinary لوحده.</div>
-        <label class="field"><span>المقاسات (للأحذية بس، افصل بفاصلة)</span><input name="sizes" value="${p.sizes ? p.sizes.join(", ") : ""}" dir="ltr" placeholder="39, 40, 41, 42"></label>
-        <label style="display:flex;gap:10px;align-items:center;font-weight:700;margin:8px 0 16px"><span class="switch"><input type="checkbox" name="best" ${p.best ? "checked" : ""}><span></span></span> يظهر في "الأكثر طلباً"</label>
+        <label class="field"><span>الوصف</span><textarea name="desc" rows="4">${esc(orig.desc)}</textarea></label>
+        <div class="field"><span>الصور <small>(أول صورة هي الأساسية)</small></span>
+          <div class="pimgs" id="pimgs"></div>
+          <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn sm" id="pUp" data-multi="1">+ ارفع صور</button>
+            <input class="input" id="pUrl" dir="ltr" placeholder="أو الصق رابط صورة واضغط إضافة" style="flex:1;min-width:180px;min-height:38px"><button type="button" class="btn sm ghost" id="pUrlAdd">إضافة</button></div></div>
+        <label class="field"><span>المقاسات (اختياري، افصل بفاصلة)</span><input name="sizes" value="${orig.sizes ? esc(orig.sizes.join(", ")) : ""}" placeholder="مثلاً: صغير، وسط، كبير"></label>
+        <label class="field"><span>شكل المعاينة "تصميمك"</span><select name="shape"><option value="">زي القسم</option>${SHAPES.map(([v, n]) => `<option value="${v}" ${orig.shape === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
+        <label class="chk"><span class="switch"><input type="checkbox" name="best" ${orig.best ? "checked" : ""}><span></span></span> يظهر في "الأكثر طلباً"</label>
         <button class="btn block">حفظ</button>
-        ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del="${p.id}">حذف المنتج</button>` : ""}
+        ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del="${orig.id}">حذف المنتج وصوره</button>` : ""}
       </form></div>`);
-    $("#pf").onsubmit = (e) => {
+    const drawImgs = () => {
+      $("#pimgs").innerHTML = imgs.length ? imgs.map((u, i) => `<div class="pimg"><img src="${esc(imgUrl(u, 200))}" alt="">${i === 0 ? `<span class="main">الأساسية</span>` : `<button type="button" data-main="${i}" title="خليها الأساسية">★</button>`}<button type="button" data-rm="${i}" class="rm" title="شيل">✕</button></div>`).join("") : `<small style="color:var(--muted)">مفيش صور — هيظهر اسم المنتج على خلفية جلد.</small>`;
+      $$("[data-rm]", $("#pimgs")).forEach((b) => (b.onclick = () => { imgs.splice(+b.dataset.rm, 1); drawImgs(); }));
+      $$("[data-main]", $("#pimgs")).forEach((b) => (b.onclick = () => { const [u] = imgs.splice(+b.dataset.main, 1); imgs.unshift(u); drawImgs(); }));
+    };
+    drawImgs();
+    $("#pUp").onclick = (e) => pickUpload((u) => { imgs.push(u); drawImgs(); }, e.target);
+    $("#pUrlAdd").onclick = () => { const u = $("#pUrl").value.trim(); if (!/^https?:\/\/|^assets\//.test(u)) return toast("الرابط لازم يبدأ بـ https://"); imgs.push(u); $("#pUrl").value = ""; drawImgs(); };
+    $("#pf").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
-      const cat = f.get("cat");
-      const sizes = String(f.get("sizes")).split(/[,،\s]+/).map(Number).filter(Boolean);
-      DB.save("products", { ...p, name: f.get("name").trim(), cat, shape: cat === "shoes" ? "shoe" : cat === "bags" ? "bag" : "wallet",
-        price: +f.get("price"), desc: f.get("desc").trim(), img: f.get("img").trim(), sizes: sizes.length ? sizes : null, best: !!f.get("best") });
-      closeSheet(); toast("اتحفظ ✓ وظهر في المتجر"); render();
+      const sizes = String(f.get("sizes")).split(/[,،]+/).map((s) => s.trim()).filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
+      const row = { ...orig, name: f.get("name").trim(), cat: f.get("cat"), price: +f.get("price"), desc: f.get("desc").trim(), imgs: [...imgs], sizes: sizes.length ? sizes : null, best: !!f.get("best"), on: !!f.get("on") };
+      delete row.img; delete row.shape; if (f.get("shape")) row.shape = f.get("shape");
+      const removed = pImgs(orig).filter((u) => !imgs.includes(u));
+      busy(e.target);
+      if (await run(DB.save("products", row), "اتحفظ ✓ وظهر في المتجر")) { const up = pending; pending = []; closeSheet(true); render(); cleanup([...removed, ...up.filter((u) => !imgs.includes(u))]); }
     };
   }
 
-  /* ---------- offers ---------- */
+  /* ---------- الأقسام ---------- */
+  function categories() {
+    const list = DB.all("categories"), prods = DB.all("products");
+    shell(`<div class="panel"><div class="panel-h"><h2>الأقسام (${list.length})</h2><button class="btn sm" data-cat="new">+ قسم جديد</button></div>
+      <p class="hint">قسم "العروض" بيظهر لوحده في المتجر لما يكون فيه عرض شغال. الترتيب هنا هو ترتيب الأقسام في الموقع.</p>
+      ${list.map((c) => `<div class="rowi ${c.on === false ? "dim" : ""}">
+        ${c.img ? `<img class="th" src="${esc(imgUrl(c.img, 160))}" alt="">` : `<div class="th noth">${esc(c.name.slice(0, 2))}</div>`}
+        <div class="grow"><b>${esc(c.name)} ${c.on === false ? `<span class="pill off">مخفي</span>` : ""}</b><small>${prods.filter((p) => p.cat === c.id).length} منتج${c.desc ? " • " + esc(c.desc) : ""}</small></div>
+        ${updown("data-cmove", c.id)}
+        ${sw("data-toggle-cat", c.id, c.on !== false)}
+        <button class="btn sm ghost" data-cat="${c.id}">تعديل</button></div>`).join("") || `<div class="empty-s">مفيش أقسام.</div>`}
+    </div>`);
+  }
+  function editCat(id) {
+    const orig = id === "new" ? { id: uid("c"), name: "", desc: "", img: "", shape: "none", on: true } : DB.all("categories").find((c) => c.id === id);
+    const count = DB.all("products").filter((p) => p.cat === id).length;
+    openSheet(`<div class="head"><h2>${id === "new" ? "قسم جديد" : "تعديل القسم"}</h2><button class="x" data-close>✕</button></div>
+      <div class="scroll"><form class="form" id="cf">
+        <label class="field"><span>اسم القسم *</span><input name="name" value="${esc(orig.name)}" required></label>
+        <label class="field"><span>وصف قصير (بيظهر في صفحة القسم)</span><textarea name="desc" rows="2">${esc(orig.desc)}</textarea></label>
+        ${imgField("img", orig.img, "صورة القسم")}
+        <label class="field"><span>شكل المعاينة "تصميمك" لمنتجات القسم</span><select name="shape">${SHAPES.map(([v, n]) => `<option value="${v}" ${orig.shape === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
+        <button class="btn block">حفظ</button>
+        ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del-cat="${orig.id}">${count ? `حذف القسم (فيه ${count} منتج)` : "حذف القسم"}</button>` : ""}
+      </form></div>`);
+    wireImgFields($("#cf"));
+    $("#cf").onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const row = { ...orig, name: f.get("name").trim(), desc: f.get("desc").trim(), img: f.get("img").trim(), shape: f.get("shape"), on: !!f.get("on") };
+      busy(e.target);
+      if (await run(DB.save("categories", row), "القسم اتحفظ ✓")) { const up = pending; pending = []; closeSheet(true); render(); cleanup([orig.img, ...up].filter((u) => u && u !== row.img)); }
+    };
+  }
+
+  /* ---------- العروض ---------- */
+  function targetName(t) { return t === "all" ? "كل المنتجات" : DB.all("categories").find((c) => c.id === t)?.name || DB.all("products").find((p) => p.id === t)?.name || "⚠️ اتمسح"; }
   function offers() {
     const list = DB.all("offers"), now = Date.now();
     shell(`<div class="panel"><div class="panel-h"><h2>العروض</h2><button class="btn sm" data-offer="new">+ عرض جديد</button></div>
       ${list.length ? list.map((o) => { const live = o.on && o.ends > now; return `<div class="rowi">
-        <div style="font-family:var(--en);font-size:28px;color:var(--brass);min-width:70px;text-align:center">-${o.percent}%</div>
+        <div style="font-family:var(--en);font-size:30px;font-weight:700;color:var(--cognac);min-width:70px;text-align:center" dir="ltr">-${o.percent}%</div>
         <div class="grow"><b>${esc(o.title)} <span class="pill ${live ? "" : "off"}">${live ? "شغال" : o.ends <= now ? "انتهى" : "متوقف"}</span></b>
           <small>على: ${esc(targetName(o.target))} • ينتهي ${new Date(o.ends).toLocaleString("ar-EG")}</small></div>
-        <label class="switch" title="تشغيل/إيقاف"><input type="checkbox" data-toggle-offer="${o.id}" ${o.on ? "checked" : ""}><span></span></label>
+        ${sw("data-toggle-offer", o.id, o.on)}
         <button class="btn sm ghost" data-offer="${o.id}">تعديل</button></div>`; }).join("") : `<div class="empty-s">مفيش عروض.</div>`}
     </div>`);
   }
-  function targetName(t) { return t === "all" ? "كل المنتجات" : DB.all("categories").find((c) => c.id === t)?.name || DB.all("products").find((p) => p.id === t)?.name || t; }
   function editOffer(id) {
     const o = id === "new" ? { id: uid("o"), title: "", target: "all", percent: 10, ends: Date.now() + 864e5 * 3, on: true } : DB.all("offers").find((x) => x.id === id);
     const local = new Date(o.ends - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
@@ -119,52 +380,207 @@
           <label class="field"><span>نسبة الخصم %</span><input name="percent" type="number" min="1" max="90" value="${o.percent}" required></label>
           <label class="field"><span>ينتهي في</span><input name="ends" type="datetime-local" value="${local}" required></label>
         </div>
-        <div class="note">⏱️ العدّاد التنازلي بيظهر في المتجر لوحده، والسعر بيرجع طبيعي أول ما الوقت يخلص.</div>
+        <div class="note">⏱️ العدّاد بيظهر في المتجر لوحده، وقسم "العروض" بيظهر طول ما في عرض شغال، والسعر بيرجع طبيعي أول ما الوقت يخلص.</div>
         <button class="btn block">حفظ ونشر العرض</button>
         ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del-offer="${o.id}">حذف العرض</button>` : ""}
       </form></div>`);
-    $("#of").onsubmit = (e) => {
+    $("#of").onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
-      DB.save("offers", { ...o, title: f.get("title").trim(), target: f.get("target"), percent: +f.get("percent"), ends: new Date(f.get("ends")).getTime(), on: true });
-      closeSheet(); toast("العرض اتنشر ✓"); render();
+      const saving = DB.save("offers", { ...o, title: f.get("title").trim(), target: f.get("target"), percent: +f.get("percent"), ends: new Date(f.get("ends")).getTime(), on: true });
+      busy(e.target);
+      if (await run(saving, "العرض اتنشر ✓")) { closeSheet(true); render(); }
     };
   }
 
-  /* ---------- colors ---------- */
-  function colors() {
-    const list = DB.all("colors");
-    shell(`<div class="panel"><div class="panel-h"><h2>ألوان الجلد</h2><small style="color:var(--muted)">اقفل أي لون خلص من المخزن وهيختفي من المتجر</small></div>
-      <div class="colors">${list.map((c) => `<div class="colorc"><i style="background:${c.hex}"></i><span>${esc(c.name)}</span>
-        <label class="switch"><input type="checkbox" data-toggle-color="${c.id}" ${c.on ? "checked" : ""}><span></span></label></div>`).join("")}</div>
-      <form class="form" id="cf" style="border-top:1px solid var(--line)"><h3 style="font-size:18px">+ لون جديد</h3>
-        <div class="row2"><label class="field"><span>اسم اللون</span><input name="name" required placeholder="مثلاً: عسلي"></label>
-        <label class="field"><span>اللون</span><input name="hex" type="color" value="#7a4a2a" style="padding:4px"></label></div>
-        <button class="btn sm">إضافة</button></form>
-    </div>`);
-    $("#cf").onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); const rows = DB.all("colors"); rows.push({ id: uid("c"), name: f.get("name").trim(), hex: f.get("hex"), on: true }); DB.setAll("colors", rows); toast("اللون اتضاف ✓"); render(); };
+  /* ---------- واجهة الموقع ---------- */
+  function content() {
+    const c = clone(DB.all("content"));
+    const t = (name, val, label, rows) => rows ? `<label class="field"><span>${label}</span><textarea name="${name}" rows="${rows}">${esc(val)}</textarea></label>` : `<label class="field"><span>${label}</span><input name="${name}" value="${esc(val)}"></label>`;
+    const listBlock = (key, items, label, max) => `<div class="cblock"><h3>${label} <small>(سيب السطر فاضي عشان يتشال)</small></h3>
+      ${[...items, ...Array(Math.max(0, max - items.length)).fill({})].slice(0, max).map((x, i) => `<div class="row2">${t(`${key}.${i}.title`, x.title, `العنوان ${i + 1}`)}${t(`${key}.${i}.text`, x.text, "الوصف")}</div>`).join("")}</div>`;
+    shell(`<form class="panel" id="ctf"><div class="panel-h"><h2>واجهة الموقع</h2><button class="btn sm">حفظ التعديلات</button></div>
+      <div class="form">
+        <div class="cblock"><h3>الشريط اللي فوق خالص</h3>${t("strip", c.strip, "النص (لو في عرض شغال بيظهر العرض مكانه — سيبه فاضي عشان يختفي)")}</div>
+        <div class="cblock"><h3>البانر الرئيسي</h3>
+          ${t("hero.eyebrow", c.hero?.eyebrow, "سطر صغير فوق العنوان")}
+          ${t("hero.title", c.hero?.title, "العنوان الكبير (Enter = سطر جديد)", 2)}
+          ${t("hero.text", c.hero?.text, "الكلام تحت العنوان", 3)}
+          ${imgField("hero.img", c.hero?.img, "صورة البانر (عرضية وواضحة)")}
+          <div class="row2">${t("hero.btn1", c.hero?.btn1, "زرار 1 (يروح للأقسام)")}${t("hero.btn2", c.hero?.btn2, "زرار 2 (يفتح أشهر منتج)")}</div></div>
+        ${listBlock("trust", c.trust || [], "المميزات (الشريط تحت البانر)", 4)}
+        <div class="cblock"><h3>قسم "من الورشة"</h3>
+          ${t("story.eyebrow", c.story?.eyebrow, "سطر صغير")}
+          ${t("story.title", c.story?.title, "العنوان (سيبه فاضي عشان القسم يختفي)", 2)}
+          ${t("story.text", c.story?.text, "الكلام", 4)}
+          <div class="row2">${imgField("story.img", c.story?.img, "الصورة الكبيرة")}${imgField("story.img2", c.story?.img2, "الصورة الصغيرة")}</div></div>
+        ${listBlock("steps", c.steps || [], "خطوات الشغل", 4)}
+        <div class="cblock"><h3>بانر "حفر الاسم"</h3>
+          ${t("custom.title", c.custom?.title, "العنوان (سيبه فاضي عشان البانر يختفي)")}
+          ${t("custom.text", c.custom?.text, "الكلام", 2)}
+          ${imgField("custom.img", c.custom?.img, "الصورة")}
+          ${t("custom.btn", c.custom?.btn, "نص الزرار")}</div>
+        <div class="cblock"><h3>الفوتر</h3>${t("footer", c.footer, "نبذة قصيرة تحت اللوجو", 2)}</div>
+        <button class="btn block">حفظ التعديلات</button>
+      </div></form>`);
+    wireImgFields($("#ctf"));
+    $("#ctf").onsubmit = async (e) => {
+      e.preventDefault();
+      const before = [...usedImgs()];
+      const n = clone(c);
+      new FormData(e.target).forEach((v, k) => {
+        const path = k.split("."); let o = n;
+        path.slice(0, -1).forEach((p, i) => { o[p] ??= /^\d+$/.test(path[i + 1]) ? [] : {}; o = o[p]; });
+        o[path.at(-1)] = String(v).trim();
+      });
+      ["trust", "steps"].forEach((k) => (n[k] = (n[k] || []).filter((x) => x && (x.title || x.text))));
+      busy(e.target);
+      if (await run(DB.setAll("content", n), "الواجهة اتحدثت ✓")) { const up = pending; pending = []; render(); cleanup([...before, ...up]); }
+    };
   }
 
+  /* ---------- الألوان والخامات ---------- */
+  function options() {
+    const colors = DB.all("colors"), mats = DB.all("materials"), st = DB.all("stitches");
+    shell(`<div class="panel"><div class="panel-h"><h2>ألوان الجلد</h2><small style="color:var(--muted)">اقفل أي لون خلص من المخزن وهيختفي من المتجر</small></div>
+      <div class="colors">${colors.map((c) => `<div class="colorc"><i style="background:${c.hex}"></i><span>${esc(c.name)}</span>
+        ${sw("data-toggle-color", c.id, c.on)}<button class="x" data-del-opt="colors" data-id="${c.id}" title="حذف">✕</button></div>`).join("")}</div>
+      <form class="form addrow" data-add="colors"><label class="field"><span>لون جديد</span><input name="name" required placeholder="مثلاً: عسلي"></label>
+        <label class="field" style="max-width:90px"><span>اللون</span><input name="hex" type="color" value="#7a4a2a" style="padding:4px"></label><button class="btn sm">إضافة</button></form></div>
+
+      <div class="panel"><div class="panel-h"><h2>ألوان الخيط</h2></div>
+      <div class="colors">${st.map((c) => `<div class="colorc"><i style="background:${c.hex || "conic-gradient(#8b5a32 0 50%,#efe3cf 0)"}"></i><span>${esc(c.name)}</span><button class="x" data-del-opt="stitches" data-id="${c.id}" title="حذف">✕</button></div>`).join("")}</div>
+      <form class="form addrow" data-add="stitches"><label class="field"><span>لون خيط جديد</span><input name="name" required></label>
+        <label class="field" style="max-width:90px"><span>اللون</span><input name="hex" type="color" value="#eadcc0" style="padding:4px"></label><button class="btn sm">إضافة</button></form></div>
+
+      <div class="panel"><div class="panel-h"><h2>الخامات</h2><small style="color:var(--muted)">الزيادة بتتضاف على سعر المنتج</small></div>
+      ${mats.map((m) => `<div class="rowi"><div class="grow"><b>${esc(m.name)}</b><small>${m.add ? "+" + fmt(m.add) : "من غير زيادة"}</small></div><button class="btn sm danger" data-del-opt="materials" data-id="${m.id}">حذف</button></div>`).join("")}
+      <form class="form addrow" data-add="materials"><label class="field"><span>خامة جديدة</span><input name="name" required></label>
+        <label class="field" style="max-width:140px"><span>زيادة السعر</span><input name="add" type="number" min="0" value="0"></label><button class="btn sm">إضافة</button></form></div>`);
+    $$("form[data-add]").forEach((fm) => (fm.onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(fm), k = fm.dataset.add;
+      const row = { id: uid(k[0]), name: f.get("name").trim() };
+      if (k === "colors") Object.assign(row, { hex: f.get("hex"), on: true });
+      if (k === "stitches") row.hex = f.get("hex");
+      if (k === "materials") row.add = +f.get("add") || 0;
+      if (await run(DB.setAll(k, [...DB.all(k), row]), "اتضاف ✓")) render();
+    }));
+  }
+
+  /* ---------- الإعدادات ---------- */
+  function settings() {
+    const s = DB.all("settings"), soc = s.social || [];
+    const types = Object.entries(SOCIALS).map(([k, [n]]) => [k, n]);
+    shell(`<form class="panel" id="sf"><div class="panel-h"><h2>بيانات المتجر</h2><button class="btn sm">حفظ</button></div>
+      <div class="form">
+        <div class="row2">
+          <label class="field"><span>رقم الواتساب (الطلبات بتوصل عليه) *</span><input name="whatsapp" value="${esc(s.whatsapp)}" dir="ltr" required placeholder="201xxxxxxxxx"></label>
+          <label class="field"><span>رقم التليفون (بيظهر في الفوتر)</span><input name="phone" value="${esc(s.phone)}" dir="ltr"></label>
+        </div>
+        <p class="hint" style="padding:0;margin:-4px 0 12px">الواتساب بالكود الدولي من غير + ولا أصفار: 2 + رقم الموبايل من غير أول صفر. مثلاً 01201615167 ← 201201615167</p>
+        <label class="field"><span>العنوان / المنطقة</span><input name="area" value="${esc(s.area)}"></label>
+        <div class="row2">
+          <label class="field"><span>سعر الشحن (ج.م)</span><input name="shipping" type="number" min="0" value="${esc(s.shipping)}"></label>
+          <label class="field"><span>سعر حفر الحروف (ج.م) — سيبه فاضي عشان يختفي</span><input name="engravePrice" type="number" min="0" value="${esc(s.engravePrice)}"></label>
+        </div>
+        <label class="field"><span>مدة التنفيذ</span><input name="makingDays" value="${esc(s.makingDays)}" placeholder="7–10 أيام"></label>
+        <div class="cblock"><h3>صفحات السوشيال ميديا (بتظهر في الفوتر)</h3><div id="socRows">
+          ${[...soc, {}].map((x, i) => socRow(x, i, types)).join("")}</div>
+          <button type="button" class="btn sm ghost" id="addSoc">+ صفحة كمان</button></div>
+        <button class="btn block">حفظ</button>
+      </div></form>
+
+      <form class="panel" id="cldf"><div class="panel-h"><h2>Cloudinary (رفع الصور)</h2><span class="pill ${CLD.ready() ? "" : "off"}">${CLD.ready() ? "متوصّل" : "مش متوصّل"}</span></div>
+        <div class="form">
+          <p class="hint" style="padding:0 0 12px">البيانات دي بتتحفظ في مكان محمي مش بيشوفه غير الأدمن، ومش بتظهر في كود الموقع. بيها لوحة التحكم بترفع الصور، وبتمسحها من Cloudinary لما تمسح المنتج أو الصورة.</p>
+          <label class="field"><span>Cloud name</span><input name="cloud" value="${esc(CLD.cfg?.cloud)}" dir="ltr" autocomplete="off"></label>
+          <div class="row2">
+            <label class="field"><span>API Key</span><input name="key" value="${esc(CLD.cfg?.key)}" dir="ltr" autocomplete="off"></label>
+            <label class="field"><span>API Secret ${CLD.cfg?.secret ? "(محفوظ — اكتب جديد بس لو عايز تغيّره)" : ""}</span><input name="secret" type="password" dir="ltr" autocomplete="new-password" placeholder="${CLD.cfg?.secret ? "••••••••" : ""}"></label>
+          </div>
+          <button class="btn block">حفظ وتجربة الاتصال</button>
+        </div></form>`);
+    $("#addSoc").onclick = () => { $("#socRows").insertAdjacentHTML("beforeend", socRow({}, $$("#socRows .soc").length, types)); };
+    $("#socRows").onclick = (e) => { const b = e.target.closest("[data-rm-soc]"); if (b) b.closest(".soc").remove(); };
+    $("#sf").onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const wa = String(f.get("whatsapp")).replace(/\D/g, "").replace(/^0/, "20");
+      if (wa.length < 11) return toast("رقم الواتساب مش مظبوط");
+      const social = $$("#socRows .soc").map((r) => ({ type: $("select", r).value, url: $("input", r).value.trim() })).filter((x) => x.url);
+      if (social.some((x) => !/^https?:\/\//.test(x.url))) return toast("روابط السوشيال لازم تبدأ بـ https://");
+      const n = { ...s, whatsapp: wa, phone: f.get("phone").trim(), area: f.get("area").trim(), shipping: +f.get("shipping") || 0,
+        engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), makingDays: f.get("makingDays").trim(), social };
+      busy(e.target);
+      if (await run(DB.setAll("settings", n), "الإعدادات اتحفظت ✓")) render();
+    };
+    $("#cldf").onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const cfg = { cloud: f.get("cloud").trim(), key: f.get("key").trim(), secret: f.get("secret").trim() || CLD.cfg?.secret || "" };
+      if (!cfg.cloud || !cfg.key || !cfg.secret) return toast("لازم الـ 3 خانات");
+      busy(e.target);
+      const old = CLD.cfg; CLD.cfg = cfg;
+      try { await CLD.call("destroy", { public_id: "mofed-store/__connection_test__" }); } // مسح صورة مش موجودة: بيرد "not found" لو المفاتيح صح
+      catch (err) { CLD.cfg = old; console.error(err); toast("البيانات غلط: " + err.message); return render(); }
+      if (await run(DB.setPrivate("cloudinary", cfg), "Cloudinary اتوصّل ✓")) render(); else CLD.cfg = old;
+    };
+  }
+  const socRow = (x, i, types) => `<div class="soc"><select class="st">${types.map(([k, n]) => `<option value="${k}" ${x.type === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <input class="input" value="${esc(x.url)}" dir="ltr" placeholder="https://…"><button type="button" class="x" data-rm-soc title="شيل">✕</button></div>`;
+
   /* ---------- sheet ---------- */
-  function openSheet(html) { $("#sheet").innerHTML = html; $("#overlay").classList.add("show"); $("#sheet").classList.add("show"); document.body.classList.add("lock"); }
-  function closeSheet() { $("#overlay").classList.remove("show"); $("#sheet").classList.remove("show"); document.body.classList.remove("lock"); }
+  function openSheet(html) { pending = []; $("#sheet").innerHTML = html; $("#overlay").classList.add("show"); $("#sheet").classList.add("show"); document.body.classList.add("lock"); }
+  const busy = (form) => { const b = $("button:not([type=button])", form); if (b) { b.disabled = true; b.textContent = "جاري الحفظ…"; } };
+  const move = async (c, id, dir, sameGroup) => {
+    const rows = [...DB.all(c)], i = rows.findIndex((r) => r.id === id);
+    let j = i + dir; while (j >= 0 && j < rows.length && sameGroup && !sameGroup(rows[j])) j += dir;
+    if (j < 0 || j >= rows.length) return;
+    [rows[i], rows[j]] = [rows[j], rows[i]];
+    if (await run(DB.setAll(c, rows))) render();
+  };
 
-  function render() { if (!authed()) return login(); ({ orders, products, offers, colors })[view](); }
+  function render() { if (!DB.isAdmin()) return login(); ({ orders, customers, products, categories, offers, content, options, settings })[view](); }
 
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", async (e) => {
     const g = (s) => e.target.closest(s);
-    if (g("[data-close]") || e.target.id === "overlay") return closeSheet();
-    if (g(".atabs [data-v]")) { view = g("[data-v]").dataset.v; return render(); }
+    if (g("#notifyOn")) { e.preventDefault(); const r = await Notification.requestPermission(); if (r === "granted") { toast("الإشعارات اتفعّلت ✓"); beep(); } else toast("الإشعارات ما اتفعّلتش"); return render(); }
+    if (g("#logout")) { e.preventDefault(); await DB.logout(); return render(); }
+    if (g("[data-close]") || e.target.id === "overlay") return closeSheet(false);
+    if (g(".atabs [data-v]")) { if (pending.length) { cleanup(pending); pending = []; } view = g("[data-v]").dataset.v; return render(); }
+    if (g("[data-pcat]")) { pCat = g("[data-pcat]").dataset.pcat; return render(); }
     if (g("[data-edit]")) return editProduct(g("[data-edit]").dataset.edit);
-    if (g("[data-del]")) { if (confirm("حذف المنتج نهائياً؟")) { DB.remove("products", g("[data-del]").dataset.del); closeSheet(); toast("اتحذف"); render(); } return; }
+    if (g("[data-cat]")) return editCat(g("[data-cat]").dataset.cat);
     if (g("[data-offer]")) return editOffer(g("[data-offer]").dataset.offer);
-    if (g("[data-del-offer]")) { if (confirm("حذف العرض؟")) { DB.remove("offers", g("[data-del-offer]").dataset.delOffer); closeSheet(); render(); } return; }
-    if (g("#reset")) { if (confirm("هيمسح كل التعديلات والطلبات ويرجّع بيانات الديمو. متأكد؟")) { DB.reset(); toast("رجعت بيانات الديمو"); render(); } }
+    if (g("[data-pmove]")) { const b = g("[data-pmove]"), p = DB.all("products").find((x) => x.id === b.dataset.pmove); return move("products", p.id, +b.dataset.dir, (r) => r.cat === p.cat); }
+    if (g("[data-cmove]")) { const b = g("[data-cmove]"); return move("categories", b.dataset.cmove, +b.dataset.dir); }
+    if (g("[data-del]")) {
+      const p = DB.all("products").find((x) => x.id === g("[data-del]").dataset.del);
+      if (confirm(`حذف "${p.name}" نهائياً؟ صوره هتتمسح كمان.`) && await run(DB.remove("products", p.id), "اتحذف")) { closeSheet(false); render(); cleanup(pImgs(p)); }
+      return;
+    }
+    if (g("[data-del-cat]")) {
+      const id = g("[data-del-cat]").dataset.delCat, c = DB.all("categories").find((x) => x.id === id);
+      const ps = DB.all("products").filter((p) => p.cat === id);
+      if (ps.length && !confirm(`القسم "${c.name}" فيه ${ps.length} منتج. لو مسحته المنتجات دي وصورها هتتمسح كمان. متأكد؟`)) return;
+      if (!ps.length && !confirm(`حذف القسم "${c.name}"؟`)) return;
+      const prods = DB.all("products").filter((p) => p.cat !== id), cats = DB.all("categories").filter((x) => x.id !== id);
+      if (await run(DB.setAll("products", prods).then(() => DB.setAll("categories", cats)), "القسم اتحذف")) { closeSheet(false); render(); cleanup([c.img, ...ps.flatMap(pImgs)]); }
+      return;
+    }
+    if (g("[data-del-offer]")) { if (confirm("حذف العرض؟") && await run(DB.remove("offers", g("[data-del-offer]").dataset.delOffer), "اتحذف")) { closeSheet(false); render(); } return; }
+    if (g("[data-del-order]")) { const id = g("[data-del-order]").dataset.delOrder; if (confirm(`حذف الطلب #${id} نهائياً؟`) && await run(DB.deleteOrder(id), "الطلب اتحذف")) render(); return; }
+    if (g("[data-del-opt]")) { const b = g("[data-del-opt]"), k = b.dataset.delOpt; if (DB.all(k).length <= 1) return toast("لازم يفضل واحد على الأقل"); if (confirm("حذف؟") && await run(DB.setAll(k, DB.all(k).filter((x) => x.id !== b.dataset.id)), "اتحذف")) render(); return; }
+    if (!fb && g("#reset")) { if (confirm("هيمسح كل التعديلات والطلبات ويرجّع بيانات الديمو. متأكد؟")) { DB.reset(); toast("رجعت بيانات الديمو"); render(); } }
   });
-  document.addEventListener("change", (e) => {
+  document.addEventListener("change", async (e) => {
     const t = e.target;
-    if (t.dataset.status) { const o = DB.all("orders").find((x) => x.id === t.dataset.status); o.status = t.value; DB.save("orders", o); toast("الحالة اتحدثت ✓"); render(); }
-    if (t.dataset.toggleOffer) { const o = DB.all("offers").find((x) => x.id === t.dataset.toggleOffer); o.on = t.checked; DB.save("offers", o); render(); }
-    if (t.dataset.toggleColor) { const rows = DB.all("colors"); rows.find((c) => c.id === t.dataset.toggleColor).on = t.checked; DB.setAll("colors", rows); toast(t.checked ? "اللون رجع للمتجر" : "اللون اتقفل"); }
+    if (t.dataset.status) { t.disabled = true; t.blur(); if (await run(DB.setOrderStatus(t.dataset.status, t.value), "الحالة اتحدثت ✓")) render(); }
+    if (t.dataset.toggleOffer) { const o = DB.all("offers").find((x) => x.id === t.dataset.toggleOffer); o.on = t.checked; if (await run(DB.save("offers", o))) render(); }
+    if (t.dataset.toggleColor) { const rows = DB.all("colors"); rows.find((c) => c.id === t.dataset.toggleColor).on = t.checked; await run(DB.setAll("colors", rows), t.checked ? "اللون رجع للمتجر" : "اللون اتقفل"); }
+    if (t.dataset.toggleProduct) { const p = DB.all("products").find((x) => x.id === t.dataset.toggleProduct); p.on = t.checked; if (await run(DB.save("products", p), t.checked ? "المنتج ظاهر ✓" : "المنتج اتخفى")) render(); }
+    if (t.dataset.toggleCat) { const c = DB.all("categories").find((x) => x.id === t.dataset.toggleCat); c.on = t.checked; if (await run(DB.save("categories", c), t.checked ? "القسم ظاهر ✓" : "القسم اتخفى")) render(); }
   });
-  render();
+
+  app.innerHTML = `<div class="login"><p style="color:var(--muted)">جاري التحميل…</p></div>`;
+  try { await DB.init({ admin: true }); }
+  catch (e) { console.error(e); app.innerHTML = `<div class="login"><div style="text-align:center"><p>في مشكلة في الاتصال</p><br><button class="btn" onclick="location.reload()">جرّب تاني</button></div></div>`; return; }
+  DB.isAdmin() ? afterLogin() : login();
 })();
