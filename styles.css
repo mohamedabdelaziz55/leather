@@ -192,16 +192,32 @@ button { cursor: pointer; background: none; border: 0; }
 .cd span { min-width: 58px; padding: 8px 6px 6px; border: 1px solid #c9a06666; border-radius: 10px; text-align: center; font-family: var(--en); font-size: 26px; font-weight: 700; line-height: 1; color: #fff8ec; font-variant-numeric: tabular-nums; }
 .cd small { display: block; font-family: var(--b); font-size: 10.5px; font-weight: 500; color: var(--brass-2); margin-top: 4px; }
 
+/* ---------- صفحة فصّل قطعتك ---------- */
+.make-hero { min-height: min(72vh, 640px); }
+.make-hero::after { background: linear-gradient(270deg, #1b100a80, #1b100a33 45%, transparent 65%); }
+.make-hero h1 { font-size: clamp(38px, 5.4vw, 66px); }
+.btn.white { background: #fff; color: var(--leather); }
+.btn.white:hover { background: var(--cream); }
+@media (max-width: 900px) {
+  .make-hero { min-height: 0; flex-direction: column; align-items: stretch; }
+  .make-hero .hero-bg { position: relative; aspect-ratio: 1.12; }
+  .make-hero .hero-bg img { object-position: 12% 50%; }
+  .make-hero::after { background: linear-gradient(0deg, var(--espresso) 48%, transparent 68%); }
+  .make-hero .hero-in { padding: 0 0 40px; margin-top: -30px; }
+}
+
 /* ---------- story ---------- */
 .story { display: grid; grid-template-columns: 1.05fr 1fr; gap: 64px; align-items: center; }
-.collage { position: relative; aspect-ratio: 1 / 1.02; }
-.collage img { position: absolute; border-radius: var(--r); object-fit: cover; box-shadow: var(--shadow); }
-.collage img:first-child { inset: 0 0 18% 18%; width: 82%; height: 82%; }
-.collage img:last-child { width: 48%; height: 46%; inset: auto auto 0 0; border: 8px solid var(--paper); }
+.collage { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.collage img { width: 100%; aspect-ratio: 1.4; border-radius: 12px; object-fit: cover; }
+.collage img:first-child { grid-column: 1 / -1; aspect-ratio: 2.25; }
+.collage img:nth-child(2):last-child { grid-column: 1 / -1; aspect-ratio: 2.25; }
+.story-copy { text-align: center; }
 .story-copy p { color: var(--muted); font-size: 17px; margin: 18px 0 30px; }
-.steps { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 20px 24px; margin-bottom: 32px; }
-.steps li { display: flex; gap: 14px; }
-.steps .n { font-family: var(--en); font-size: 40px; font-weight: 700; line-height: .9; color: var(--brass); min-width: 30px; }
+.steps { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.steps li { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 10px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 14px #2e1c1212; }
+.steps svg { width: 50px; height: 50px; color: var(--leather); }
+.steps svg .f { fill: #c9a06680; }
 .steps b { display: block; font-size: 16px; }
 .steps small { color: var(--muted); font-size: 14px; }
 @media (max-width: 900px) { .story { grid-template-columns: 1fr; gap: 36px; } .collage { max-width: 520px; width: 100%; margin-inline: auto; } }

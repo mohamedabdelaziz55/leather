@@ -29,9 +29,9 @@ const SEED = {
   content: {
     strip: "شحن لكل محافظات مصر • الدفع عند الاستلام متاح",
     hero: {
-      eyebrow: "Hand Made Leather • إسكندرية",
-      title: "جلد طبيعي،\nمتخيّط بإيد.",
-      text: "شنط ومحافظ وجرابات بتتقص وتتخيط قطعة قطعة في ورشتنا. اختار اللون والخيط، ونحفرلك حروف اسمك.",
+      eyebrow: "Mofed Store",
+      title: "أصالة الجلد الطبيعي...\nوفخامة التفاصيل",
+      text: "منتجات جلد طبيعي مصنوعة يدوياً بعناية، وتفاصيل بتعبر عن ذوقك وشخصيتك.",
       img: PH("hero-craft.jpg"),
       btn1: "تسوّق الآن",
       btn2: "فصّل قطعتك"
@@ -43,18 +43,27 @@ const SEED = {
       { title: "حفر اسمك", text: "هدية ما تتنسيش" }
     ],
     story: {
-      eyebrow: "من الورشة",
-      title: "كل قطعة ليها حكاية،\nوبتبدأ من جلدة.",
-      text: "في ورشتنا في إسكندرية بنختار الجلد، نقصّه، ونخيّطه بالإيد بخيط مشمّع عشان يعيش معاك سنين. مفيش خط إنتاج، فيه صنايعي بيهتم بكل تفصيلة.",
-      img: PH("workshop.jpg"),
-      img2: PH("tools.jpg")
+      eyebrow: "",
+      title: "كل قطعة ليها حكاية،\nوبتبدأ من ورشتنا.",
+      text: "شغل معمول بحُب وصبر؛ بنهتم بالتفاصيل في اختيار الجلد، ودقّة القصّ، وفينيش الخياطة اليدوية.",
+      img: PH("story-1.jpg"),
+      img2: PH("story-2.jpg"),
+      img3: PH("story-3.jpg")
     },
     steps: [
-      { title: "بتختار", text: "القطعة واللون ولون الخيط" },
-      { title: "بنأكد معاك", text: "على الواتساب قبل ما نبدأ" },
-      { title: "بنقص ونخيّط", text: "بإيدينا في الورشة" },
-      { title: "بيوصلك", text: "متغلّف كهدية لحد بابك" }
+      { title: "اختيار الجلد", text: "" },
+      { title: "القص بدقة", text: "" },
+      { title: "الخياطة اليدوية", text: "" },
+      { title: "الفينيش والتقفيل", text: "" }
     ],
+    /* صفحة "فصّل قطعتك" */
+    make: {
+      title: "تصميمك،\nبيتنفذ بإبداع يدوي.",
+      text: "فصّل قطعتك؛ اختار الموديل،\nنوع ولون الجلد، ولون الخيط،\nونحفرلك حروف اسمك تكمّل تميّزك وشياكتك.",
+      img: PH("custom-hero.jpg"),
+      btn1: "فصّل قطعتك",
+      btn2: "تصفح الجاهز"
+    },
     custom: {
       title: "اسمك محفور على الجلد",
       text: "ضيف حروف اسمك أو اسم حد بتحبه على أي قطعة، وخليها هدية مالهاش زي.",
@@ -130,6 +139,34 @@ const SEED = {
    ========================================================= */
 const CATALOG = ["settings", "content", "categories", "colors", "stitches", "soles", "materials", "products", "offers"];
 const clone = (x) => JSON.parse(JSON.stringify(x));
+
+/* تحديث كلام وصور الواجهة (ديسمبر 2026): أي جزء لسه على القيمة المبدئية القديمة بياخد الجديدة،
+   وأي حاجة اتعدّلت من لوحة التحكم بتفضل زي ما هي. بعد أول حفظ من الداشبورد مابيشتغلش تاني (v). */
+const CONTENT_V = 2;
+const OLD_CONTENT = {
+  hero: {
+    eyebrow: "Hand Made Leather • إسكندرية",
+    title: "جلد طبيعي،\nمتخيّط بإيد.",
+    text: "شنط ومحافظ وجرابات بتتقص وتتخيط قطعة قطعة في ورشتنا. اختار اللون والخيط، ونحفرلك حروف اسمك."
+  },
+  story: {
+    eyebrow: "من الورشة",
+    title: "كل قطعة ليها حكاية،\nوبتبدأ من جلدة.",
+    text: "في ورشتنا في إسكندرية بنختار الجلد، نقصّه، ونخيّطه بالإيد بخيط مشمّع عشان يعيش معاك سنين. مفيش خط إنتاج، فيه صنايعي بيهتم بكل تفصيلة.",
+    img: PH("workshop.jpg"),
+    img2: PH("tools.jpg")
+  },
+  steps: "بتختار|بنأكد معاك|بنقص ونخيّط|بيوصلك"
+};
+function upgradeContent(c) {
+  if (!c || (c.v || 0) >= CONTENT_V) return c;
+  const n = clone(c), now = SEED.content;
+  for (const sec of ["hero", "story"]) for (const k in OLD_CONTENT[sec]) if (n[sec]?.[k] === OLD_CONTENT[sec][k]) n[sec][k] = now[sec][k];
+  if (n.story && n.story.img3 == null && n.story.img === now.story.img) n.story.img3 = now.story.img3;
+  if ((n.steps || []).map((s) => s.title).join("|") === OLD_CONTENT.steps) n.steps = clone(now.steps);
+  n.v = CONTENT_V;
+  return n;
+}
 const FB = "https://www.gstatic.com/firebasejs/13.5.1/";
 
 window.DB = {
@@ -174,7 +211,7 @@ window.DB = {
   _apply() {
     const s = this.cache.settings || {};
     this.cache.settings = { ...clone(SEED.settings), ...s };
-    this.cache.content = { ...clone(SEED.content), ...(this.cache.content || {}) };
+    this.cache.content = { ...clone(SEED.content), ...(upgradeContent(this.cache.content) || {}) };
     Object.assign(SHOP, this.cache.settings);
   },
 

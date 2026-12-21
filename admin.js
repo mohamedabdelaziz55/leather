@@ -406,14 +406,19 @@
           ${t("hero.title", c.hero?.title, "العنوان الكبير (Enter = سطر جديد)", 2)}
           ${t("hero.text", c.hero?.text, "الكلام تحت العنوان", 3)}
           ${imgField("hero.img", c.hero?.img, "صورة البانر (عرضية وواضحة)")}
-          <div class="row2">${t("hero.btn1", c.hero?.btn1, "زرار 1 (يروح للأقسام)")}${t("hero.btn2", c.hero?.btn2, "زرار 2 (يفتح أشهر منتج)")}</div></div>
+          <div class="row2">${t("hero.btn1", c.hero?.btn1, "زرار 1 (يروح للأقسام)")}${t("hero.btn2", c.hero?.btn2, "زرار 2 (يفتح صفحة فصّل قطعتك)")}</div></div>
         ${listBlock("trust", c.trust || [], "المميزات (الشريط تحت البانر)", 4)}
         <div class="cblock"><h3>قسم "من الورشة"</h3>
           ${t("story.eyebrow", c.story?.eyebrow, "سطر صغير")}
           ${t("story.title", c.story?.title, "العنوان (سيبه فاضي عشان القسم يختفي)", 2)}
           ${t("story.text", c.story?.text, "الكلام", 4)}
-          <div class="row2">${imgField("story.img", c.story?.img, "الصورة الكبيرة")}${imgField("story.img2", c.story?.img2, "الصورة الصغيرة")}</div></div>
+          <div class="row2">${imgField("story.img", c.story?.img, "الصورة الكبيرة")}${imgField("story.img2", c.story?.img2, "صورة صغيرة 1")}</div>${imgField("story.img3", c.story?.img3, "صورة صغيرة 2")}</div>
         ${listBlock("steps", c.steps || [], "خطوات الشغل", 4)}
+        <div class="cblock"><h3>صفحة "فصّل قطعتك"</h3>
+          ${t("make.title", c.make?.title, "العنوان الكبير (Enter = سطر جديد)", 2)}
+          ${t("make.text", c.make?.text, "الكلام تحت العنوان", 3)}
+          ${imgField("make.img", c.make?.img, "صورة البانر (عرضية، ومن غير كلام مكتوب عليها)")}
+          <div class="row2">${t("make.btn1", c.make?.btn1, "زرار 1 (ينزل للموديلات)")}${t("make.btn2", c.make?.btn2, "زرار 2 (يروح لأقسام الجاهز)")}</div></div>
         <div class="cblock"><h3>بانر "حفر الاسم"</h3>
           ${t("custom.title", c.custom?.title, "العنوان (سيبه فاضي عشان البانر يختفي)")}
           ${t("custom.text", c.custom?.text, "الكلام", 2)}

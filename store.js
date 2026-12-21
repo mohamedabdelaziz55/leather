@@ -21,6 +21,15 @@
     ]
   };
 
+  /* أيقونات خطوات الشغل: جلد، مقص، إبرة وخيط، إيد */
+  const stepIcon = (d) => `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  I.steps = [
+    stepIcon('<path class="f" d="M12 6l6 4h12l6-4 6 7-4 6 2 10-4 5 2 8-8-2-6 2-6-2-8 2 2-8-4-5 2-10-4-6z"/><path d="M16 15l3 3-1 8 2 7M32 15l-3 3 1 8-2 7" stroke-dasharray="2.5 3"/>'),
+    stepIcon('<path class="f" d="M16 17L41 33l-6 1-19-11z"/><path class="f" d="M16 31l25-16-6-1-19 11z"/><circle cx="11" cy="14" r="5"/><circle cx="11" cy="34" r="5"/><path d="M28 24h16" stroke-dasharray="2.5 3"/>'),
+    stepIcon('<path d="M38 6L14 34l-3 6 6-4L41 9z" class="f"/><path d="M37 10l-3 3"/><path d="M39 7c7 3 5 10-1 13s-13 5-9 10 10 1 13 6-3 7-8 6"/><path d="M5 17h12M5 23h7" stroke-dasharray="3 3"/>'),
+    stepIcon('<path class="f" d="M15 27V12a2.5 2.5 0 0 1 5 0v9-13a2.5 2.5 0 0 1 5 0v13-11a2.5 2.5 0 0 1 5 0v12-7a2.5 2.5 0 0 1 5 0v15c0 8-5 13-12 13-6 0-9-3-12-9l-4-8c-1-3 3-5 5-2z"/><path d="M38 6v5M35.500 8.500h5M42 15v3M40.500 16.500h3"/>')
+  ];
+
   /* ---------- هيكل الصفحة قبل ما البيانات توصل ---------- */
   $("#nav").innerHTML = `<div class="wrap nav-in">
       <button class="icon-btn burger" id="burger" aria-label="القائمة">${I.menu}</button>
@@ -71,7 +80,8 @@
     const curCat = PAGE === "category" ? Q.get("c") : PAGE === "product" ? byId(Q.get("id"))?.cat : null;
     const links = [...(onSale().length ? [{ id: "offers", name: "العروض", hot: true }] : []), ...CATS];
     $("#menu").innerHTML = links.map((c) => `<a href="${catUrl(c.id)}" class="${c.hot ? "hot" : ""} ${curCat === c.id ? "on" : ""}">${esc(c.name)}</a>`).join("");
-    $("#drawer nav").innerHTML = `<a href="./">الرئيسية</a>` + links.map((c) => `<a href="${catUrl(c.id)}">${esc(c.name)} <small>${c.id === "offers" ? onSale().length : P.filter((p) => p.cat === c.id).length}</small></a>`).join("") + `<a href="#" data-track>تتبع طلبك</a>`;
+    $("#menu").insertAdjacentHTML("beforeend", `<a href="custom.html" class="make ${PAGE === "custom" ? "on" : ""}">فصّل قطعتك</a>`);
+    $("#drawer nav").innerHTML = `<a href="./">الرئيسية</a><a href="custom.html">فصّل قطعتك</a>` + links.map((c) => `<a href="${catUrl(c.id)}">${esc(c.name)} <small>${c.id === "offers" ? onSale().length : P.filter((p) => p.cat === c.id).length}</small></a>`).join("") + `<a href="#" data-track>تتبع طلبك</a>`;
     const socials = (S.social || []).filter((s) => s.url);
     const wa = S.whatsapp ? `https://wa.me/${S.whatsapp}` : "";
     $("#foot").innerHTML = `<div class="wrap"><div class="foot-grid">
@@ -135,7 +145,7 @@
           ${h.text ? `<p>${esc(h.text)}</p>` : ""}
           <div class="hero-cta">
             ${h.btn1 ? `<a href="#cats" class="btn gold">${esc(h.btn1)}</a>` : ""}
-            ${h.btn2 && (best[0] || P[0]) ? `<a href="${pUrl((best[0] || P[0]).id)}" class="btn light">${esc(h.btn2)}</a>` : ""}
+            ${h.btn2 ? `<a href="custom.html" class="btn light">${esc(h.btn2)}</a>` : ""}
           </div></div></div>
       </section>
 
@@ -162,15 +172,41 @@
         <div class="grid">${best.slice(0, 8).map(card).join("")}</div></div></section>` : ""}
 
       ${st.title ? `<section class="sec" style="background:var(--card);border-block:1px solid var(--line)"><div class="wrap story">
-        <div class="collage reveal">${st.img ? `<img src="${esc(imgUrl(st.img, 900))}" alt="" loading="lazy">` : ""}${st.img2 ? `<img src="${esc(imgUrl(st.img2, 600))}" alt="" loading="lazy">` : ""}</div>
+        <div class="collage reveal">${[st.img, st.img2, st.img3].filter(Boolean).map((u, i) => `<img src="${esc(imgUrl(u, i ? 600 : 1000))}" alt="" loading="lazy">`).join("")}</div>
         <div class="story-copy reveal">${st.eyebrow ? `<span class="eyebrow">${esc(st.eyebrow)}</span>` : ""}<h2 class="title">${nl2br(st.title)}</h2>
           ${st.text ? `<p>${esc(st.text)}</p>` : ""}
-          ${(C.steps || []).length ? `<ol class="steps">${C.steps.map((s, i) => `<li><span class="n">0${i + 1}</span><div><b>${esc(s.title)}</b><small>${esc(s.text)}</small></div></li>`).join("")}</ol>` : ""}
-          ${S.makingDays ? `<p style="margin:0;font-size:15px">⏱ مدة التنفيذ: <b style="color:var(--ink)">${esc(S.makingDays)}</b></p>` : ""}
+          ${(C.steps || []).length ? `<ol class="steps">${C.steps.map((s, i) => `<li>${I.steps[i % 4]}<b>${i + 1}. ${esc(s.title)}</b>${s.text ? `<small>${esc(s.text)}</small>` : ""}</li>`).join("")}</ol>` : ""}
         </div></div></section>` : ""}
 
       ${cu.title ? `<section class="sec"><div class="wrap"><div class="custom reveal">${cu.img ? `<img src="${esc(imgUrl(cu.img, 1400))}" alt="" loading="lazy">` : ""}
-        <div class="custom-in"><span class="mono">M · S</span><h2>${esc(cu.title)}</h2>${cu.text ? `<p>${esc(cu.text)}</p>` : ""}${cu.btn && firstCat ? `<a class="btn gold" href="${catUrl(firstCat)}">${esc(cu.btn)}</a>` : ""}</div></div></div></section>` : ""}`;
+        <div class="custom-in"><span class="mono">M · S</span><h2>${esc(cu.title)}</h2>${cu.text ? `<p>${esc(cu.text)}</p>` : ""}${cu.btn ? `<a class="btn gold" href="custom.html">${esc(cu.btn)}</a>` : ""}</div></div></div></section>` : ""}`;
+  }
+
+  /* =========================================================
+     صفحة "فصّل قطعتك": بانر + اختيار الموديل
+     ========================================================= */
+  let pick = "all";
+  function custom() {
+    const m = C.make || {}, cats = CATS.filter((c) => P.some((p) => p.cat === c.id));
+    const items = pick === "all" ? P : P.filter((p) => p.cat === pick);
+    $("#main").innerHTML = `
+      <section class="hero make-hero">
+        <div class="hero-bg">${m.img ? `<img src="${esc(imgUrl(m.img, 1800))}" alt="" fetchpriority="high">` : ""}</div>
+        <div class="wrap hero-in"><div class="hero-copy">
+          <h1>${nl2br(m.title || "فصّل قطعتك")}</h1>
+          ${m.text ? `<p>${nl2br(m.text)}</p>` : ""}
+          <div class="hero-cta">
+            ${m.btn1 ? `<a href="#pick" class="btn white">${esc(m.btn1)}</a>` : ""}
+            ${m.btn2 ? `<a href="./#cats" class="btn light">${esc(m.btn2)}</a>` : ""}
+          </div></div></div>
+      </section>
+      <section class="sec" id="pick"><div class="wrap">
+        <div class="sec-head"><div><h2>اختار الموديل</h2><p>افتح القطعة واختار لون الجلد والخامة والخيط والحروف</p></div></div>
+        <div class="chips" style="margin-bottom:26px">${[{ id: "all", name: "الكل" }, ...cats].map((c) => `<button class="chip ${c.id === pick ? "on" : ""}" data-pick="${esc(c.id)}">${esc(c.name)}</button>`).join("")}</div>
+        ${items.length ? `<div class="grid">${items.map(card).join("")}</div>` : `<div class="empty"><h3>لسه مفيش منتجات هنا</h3></div>`}
+      </div></section>`;
+    $$("[data-pick]").forEach((b) => (b.onclick = () => { pick = b.dataset.pick; const y = scrollY; custom(); reveal(); scrollTo({ top: y, behavior: "instant" }); }));
+    setMeta("فصّل قطعتك", (m.text || "").replace(/\n/g, " "), m.img);
   }
 
   /* =========================================================
@@ -445,8 +481,10 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSheet(); closeDrawer(); $("#overlay").classList.remove("show"); document.body.classList.remove("lock"); } });
   if (DB.mode === "local") window.addEventListener("storage", async () => { await DB.init(); load(); layout(); renderPage(); saveCart(); });
 
-  function renderPage() { ({ home, category, product })[PAGE]?.(); reveal(); }
+  function renderPage() { ({ home, category, product, custom })[PAGE]?.(); reveal(); }
   layout(); renderPage(); saveCart();
+  /* المحتوى بيترسم بعد تحميل الصفحة، فالروابط اللي زي ./#cats محتاجة نزول يدوي */
+  if (location.hash.length > 1) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
   setInterval(tick, 1000); tick();
   const tr = Q.get("track"); if (tr) openTrack(tr);
 })();
