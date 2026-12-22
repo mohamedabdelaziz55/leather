@@ -260,8 +260,8 @@
     const p = DB.all("products").find((x) => x.id === i.pid), ph = photoLink(p), n = o.items.indexOf(i), pic = orderPic(i.pic || DB._pics[o.id]?.[n]);
     return `<div class="oi">
       ${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="افتح صورة المنتج"><img src="${esc(imgUrl(pImgs(p)[0], 160))}" alt="${esc(i.name)}"></a>` : `<span class="noth">${esc(String(i.name || "").slice(0, 2))}</span>`}
-      <section><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${esc(i.desc)}${i.note ? " • 📝 " + esc(i.note) : ""}</small>
-        ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">شوف التصميم</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
+      <section><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${[esc(i.desc), i.note ? "📝 " + esc(i.note) : ""].filter(Boolean).join(" • ")}</small>
+        ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">${i.leather ? "شوف التصميم" : "شوف المنتج"}</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
         ${pic ? `<a class="cpic" href="${pic}" download="${esc(o.id)}-design.jpg" title="نزّل الصورة"><img src="${pic}" alt="صورة العميل"><span>📎 صورة العميل<br><u>نزّلها</u></span></a>` : i.hasPic ? `<button class="olink opic" data-pic="${esc(o.id)}">📎 شوف صورة العميل</button>` : i.ref ? `<small>📎 العميل هيبعت صورة تصميمه على الواتساب</small>` : ""}
       </section></div>`;
   }
@@ -364,7 +364,7 @@
       <p class="hint">قسم "العروض" بيظهر لوحده في المتجر لما يكون فيه عرض شغال. الترتيب هنا هو ترتيب الأقسام في الموقع.</p>
       ${list.map((c) => `<div class="rowi ${c.on === false ? "dim" : ""}">
         ${c.img ? `<img class="th" src="${esc(imgUrl(c.img, 160))}" alt="">` : `<div class="th noth">${esc(c.name.slice(0, 2))}</div>`}
-        <div class="grow"><b>${esc(c.name)} ${c.on === false ? `<span class="pill off">مخفي</span>` : ""}</b><small>${prods.filter((p) => p.cat === c.id).length} منتج${c.desc ? " • " + esc(c.desc) : ""}</small></div>
+        <div class="grow"><b>${esc(c.name)} ${c.on === false ? `<span class="pill off">مخفي</span>` : ""}</b><small>${c.custom === false ? "منتجات جاهزة" : "بيتفصّل"} • ${prods.filter((p) => p.cat === c.id).length} منتج${c.desc ? " • " + esc(c.desc) : ""}</small></div>
         ${updown("data-cmove", c.id)}
         ${sw("data-toggle-cat", c.id, c.on !== false)}
         <button class="btn sm ghost" data-cat="${c.id}">تعديل</button></div>`).join("") || `<div class="empty-s">مفيش أقسام.</div>`}
@@ -378,6 +378,8 @@
         <label class="field"><span>اسم القسم *</span><input name="name" value="${esc(orig.name)}" required></label>
         <label class="field"><span>وصف قصير (بيظهر في صفحة القسم)</span><textarea name="desc" rows="2">${esc(orig.desc)}</textarea></label>
         ${imgField("img", orig.img, "صورة القسم")}
+        <label class="chk" style="margin-bottom:4px"><span class="switch"><input type="checkbox" name="custom" ${orig.custom !== false ? "checked" : ""}><span></span></span> القسم ده بيتفصّل</label>
+        <p class="hint" style="padding:0;margin:0 0 14px">شغّال: منتجاته بتظهر في صفحة "فصّل قطعتك"، والزبون يختار لون الجلد والخيط والحروف. مقفول: منتجات جاهزة زي الساعات والنضارات، بتظهر في قسمها بس ومن غير اختيارات تفصيل.</p>
         <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
         <button class="btn block">حفظ</button>
         ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del-cat="${orig.id}">${count ? `حذف القسم (فيه ${count} منتج)` : "حذف القسم"}</button>` : ""}
@@ -385,7 +387,7 @@
     wireImgFields($("#cf"));
     $("#cf").onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
-      const row = { ...orig, name: f.get("name").trim(), desc: f.get("desc").trim(), img: f.get("img").trim(), on: !!f.get("on") };
+      const row = { ...orig, name: f.get("name").trim(), desc: f.get("desc").trim(), img: f.get("img").trim(), custom: !!f.get("custom"), on: !!f.get("on") };
       busy(e.target);
       if (await run(DB.save("categories", row), "القسم اتحفظ ✓")) { const up = pending; pending = []; closeSheet(true); render(); cleanup([orig.img, ...up].filter((u) => u && u !== row.img)); }
     };

@@ -71,7 +71,7 @@
       { h: "رقم الطلب", w: 13, t: "text" }, { h: "التاريخ", w: 13, t: "date" }, { h: "الحالة", w: 12, t: "text" }, { h: "الاسم", w: 20, t: "text" }, { h: "الموبايل", w: 15, t: "text" },
       { h: "المحافظة", w: 14, t: "text" }, { h: "العنوان", w: 30, t: "text" }, { h: "المنتجات", w: 52, t: "text" }, { h: "الدفع", w: 17, t: "text" }, { h: "الشحن", w: 12, t: "money" }, { h: "الإجمالي", w: 14, t: "money" }
     ], list.map((o) => [o.id, o.createdAt, STATUSES.find((s) => s.id === o.status)?.name, o.customer?.name, o.customer?.phone, o.customer?.city, o.customer?.addr,
-      (o.items || []).map((i) => `${i.qty}× ${i.name} (${i.desc})${i.note ? " — ملاحظة: " + i.note : ""}`).join("\n"), o.pay, o.shipping, o.total]),
+      (o.items || []).map((i) => `${i.qty}× ${i.name}${i.desc ? ` (${i.desc})` : ""}${i.note ? " — ملاحظة: " + i.note : ""}`).join("\n"), o.pay, o.shipping, o.total]),
     ["الإجمالي", "", "", `${sold.length} طلب من غير الملغي`, "", "", "", "", "", sum("shipping"), sum("total")]);
   };
   window.customersXlsx = (list) => makeXlsx("العملاء", [

@@ -71,7 +71,9 @@
   const maxPct = () => Math.max(0, ...liveOffers().map((o) => o.percent));
   const catUrl = (id) => `category.html?c=${encodeURIComponent(id)}`;
   const pUrl = (id) => `product.html?id=${encodeURIComponent(id)}`;
-  const hasDesign = () => true;
+  /* قسم "بيتفصّل" (ألوان وخيط وحروف وصفحة فصّل قطعتك) ولا منتجات جاهزة زي الساعات والنضارات */
+  const hasDesign = (p) => catOf(p.cat)?.custom !== false;
+  const READY = { leather: null, material: null, stitch: null, sole: null, initials: "", ref: null, pic: null };
 
   /* ---------- الهيدر والقائمة والفوتر ---------- */
   function layout() {
@@ -110,7 +112,7 @@
         ${im[0] ? `<img src="${esc(imgUrl(im[0], 600))}" alt="${esc(p.name)}" loading="lazy">${im[1] ? `<img src="${esc(imgUrl(im[1], 600))}" alt="" loading="lazy">` : ""}` : noImg(p.name)}</div>
       <div class="card-b"><span class="cat-name">${esc(catOf(p.cat)?.name)}</span><h3>${esc(p.name)}</h3>
         <span class="price">${fmt(price)}${o ? `<span class="was">${fmt(p.price)}</span>` : ""}</span>
-        <div class="swatches-mini" aria-hidden="true">${COLORS.slice(0, 6).map((c) => `<i style="background:${c.hex}"></i>`).join("")}</div></div></a>`;
+        ${hasDesign(p) ? `<div class="swatches-mini" aria-hidden="true">${COLORS.slice(0, 6).map((c) => `<i style="background:${c.hex}"></i>`).join("")}</div>` : ""}</div></a>`;
   }
 
   /* ---------- العدّاد التنازلي ---------- */
@@ -190,8 +192,8 @@
      ========================================================= */
   let pick = "all";
   function custom() {
-    const m = C.make || {}, cats = CATS.filter((c) => P.some((p) => p.cat === c.id));
-    const items = pick === "all" ? P : P.filter((p) => p.cat === pick);
+    const m = C.make || {}, all = P.filter(hasDesign), cats = CATS.filter((c) => all.some((p) => p.cat === c.id));
+    const items = pick === "all" ? all : all.filter((p) => p.cat === pick);
     $("#main").innerHTML = `
       <section class="hero make-hero">
         <div class="hero-bg">${m.img ? `<img src="${esc(imgUrl(m.img, 1800))}" alt="" fetchpriority="high">` : ""}</div>
@@ -237,7 +239,8 @@
         ${items.length ? `<div class="grid" style="margin-bottom:80px">${items.map(card).join("")}</div>` : `<div class="empty"><h3>لسه مفيش منتجات هنا</h3><p>قريب جداً إن شاء الله</p></div>`}
       </div>`;
     $("#sort").onchange = (e) => { sort = e.target.value; category(); reveal(); };
-    setMeta(`${c.name} جلد طبيعي يدوي`, c.desc || `${c.name} من جلد طبيعي متخيّطة يدوي في إسكندرية — Mofed Store`, c.img);
+    const made = c.custom !== false;
+    setMeta(made ? `${c.name} جلد طبيعي يدوي` : c.name, c.desc || (made ? `${c.name} من جلد طبيعي متخيّطة يدوي في إسكندرية — Mofed Store` : `${c.name} — Mofed Store`), c.img);
   }
 
   /* =========================================================
@@ -251,8 +254,10 @@
     const im = pImgs(p);
     cz = keep || { p, leather: COLORS[0]?.id, material: MATS[0]?.id, stitch: "cream", sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
     cz.p = p;
+    if (!hasDesign(p)) Object.assign(cz, READY, { view: cz.view === "design" ? 0 : cz.view });
     /* لينك تصميم جاي من طلب: افتح الصفحة بنفس الاختيارات */
-    if (!keep && DESIGN_KEYS.some((k) => Q.has(k))) {
+    if (!keep && !hasDesign(p)) cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
+    else if (!keep && DESIGN_KEYS.some((k) => Q.has(k))) {
       const has = { leather: DB.all("colors"), material: MATS, stitch: STITCH, sole: SOLES };
       Object.entries(has).forEach(([k, list]) => { if (list.some((x) => x.id === Q.get(k))) cz[k] = Q.get(k); });
       cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
@@ -278,30 +283,30 @@
           ${o ? `<div class="p-cd"><span>${esc(o.title)} — العرض بيخلص بعد</span><div class="cd" data-ends="${o.ends}">${cdHTML(o.ends - Date.now())}</div></div>` : ""}
           ${p.desc ? `<p class="desc">${nl2br(p.desc)}</p>` : ""}
 
-          ${COLORS.length ? `<div class="grp"><h4>لون الجلد <small id="lblLeather"></small></h4>
+          ${design && COLORS.length ? `<div class="grp"><h4>لون الجلد <small id="lblLeather"></small></h4>
             <div class="sw">${COLORS.map((x) => `<button data-set="leather" data-v="${x.id}" style="background:${x.hex}" title="${esc(x.name)}" aria-label="${esc(x.name)}"></button>`).join("")}</div></div>` : ""}
-          ${MATS.length > 1 ? `<div class="grp"><h4>الخامة</h4>
+          ${design && MATS.length > 1 ? `<div class="grp"><h4>الخامة</h4>
             <div class="opts">${MATS.map((m) => `<button data-set="material" data-v="${m.id}">${esc(m.name)}${m.add ? `<em>+${m.add}</em>` : ""}</button>`).join("")}</div></div>` : ""}
-          ${STITCH.length ? `<div class="grp"><h4>لون الخيط <small id="lblStitch"></small></h4>
+          ${design && STITCH.length ? `<div class="grp"><h4>لون الخيط <small id="lblStitch"></small></h4>
             <div class="sw">${STITCH.map((s) => `<button data-set="stitch" data-v="${s.id}" ${s.hex ? `style="background:${s.hex}"` : `class="match"`} title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
-          ${shape === "shoe" && SOLES.length ? `<div class="grp"><h4>لون النعل <small id="lblSole"></small></h4>
+          ${design && shape === "shoe" && SOLES.length ? `<div class="grp"><h4>لون النعل <small id="lblSole"></small></h4>
             <div class="sw">${SOLES.map((s) => `<button data-set="sole" data-v="${s.id}" style="background:${s.hex}" title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
           ${p.sizes ? `<div class="grp"><h4>المقاس <small>مطلوب</small></h4>
             <div class="opts size">${p.sizes.map((s) => `<button data-set="size" data-v="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` : ""}
-          ${S.engravePrice !== "" && S.engravePrice != null ? `<div class="grp"><h4>حفر حروف اسمك <small>+${fmt(S.engravePrice)} • اختياري</small></h4>
+          ${design && S.engravePrice !== "" && S.engravePrice != null ? `<div class="grp"><h4>حفر حروف اسمك <small>+${fmt(S.engravePrice)} • اختياري</small></h4>
             <input class="input" id="pIni" maxlength="3" placeholder="M S" dir="ltr" autocomplete="off" value="${esc(cz.initials)}" aria-label="الحروف"></div>` : ""}
-          <div class="grp"><h4>عندك فكرة أو تصميم؟ <small>اختياري</small></h4>
-            <label class="upload" id="pUpLbl"><input type="file" id="pUp" accept="image/*" hidden><span>📎 ارفع صورة للفكرة اللي في دماغك</span></label>
-            <textarea class="input" id="pNote" style="margin-top:10px" placeholder="ملاحظات للصنايعي: موديل الموبايل، طول الحزام…" aria-label="ملاحظات">${esc(cz.note)}</textarea></div>
+          <div class="grp"><h4>${design ? "عندك فكرة أو تصميم؟" : "ملاحظات"} <small>اختياري</small></h4>
+            ${design ? `<label class="upload" id="pUpLbl"><input type="file" id="pUp" accept="image/*" hidden><span>📎 ارفع صورة للفكرة اللي في دماغك</span></label>` : ""}
+            <textarea class="input" id="pNote" style="margin-top:10px" placeholder="${design ? "ملاحظات للصنايعي: موديل الموبايل، طول الحزام…" : "أي حاجة حابب تقولها على الطلب"}" aria-label="ملاحظات">${esc(cz.note)}</textarea></div>
 
           <div class="buy">
             <div class="qty"><button data-cq="1" aria-label="زوّد">+</button><span id="pQty">1</span><button data-cq="-1" aria-label="قلّل">−</button></div>
             <button class="btn" id="pAdd"></button>
           </div>
           <div class="acc">
-            ${S.makingDays ? `<details open><summary>مدة التنفيذ</summary><p>كل قطعة بتتعمل مخصوص ليك بعد تأكيد الطلب، وبتاخد ${esc(S.makingDays)}.</p></details>` : ""}
+            ${design && S.makingDays ? `<details open><summary>مدة التنفيذ</summary><p>كل قطعة بتتعمل مخصوص ليك بعد تأكيد الطلب، وبتاخد ${esc(S.makingDays)}.</p></details>` : ""}
             <details><summary>الشحن والدفع</summary><p>${shipText()} الدفع كاش عند الاستلام أو تحويل.</p></details>
-            <details><summary>الخامة والعناية</summary><p>جلد طبيعي 100% بيتغير لونه ويحلو مع الاستعمال. امسحه بقماشة ناشفة وابعده عن المية.</p></details>
+            ${design ? `<details><summary>الخامة والعناية</summary><p>جلد طبيعي 100% بيتغير لونه ويحلو مع الاستعمال. امسحه بقماشة ناشفة وابعده عن المية.</p></details>` : ""}
           </div>
         </div>
       </div>
@@ -310,7 +315,7 @@
     $("#pIni")?.addEventListener("input", (e) => { cz.initials = e.target.value.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase(); e.target.value = cz.initials; if (design) cz.view = "design"; czUpdate(); });
     $("#pNote").addEventListener("input", (e) => (cz.note = e.target.value));
     const upInput = $("#pUp");
-    upInput.addEventListener("change", async () => {
+    upInput?.addEventListener("change", async () => {
       const f = upInput.files[0], lbl = $("#pUpLbl span"); if (!f) return;
       upInput.value = ""; cz.ref = f.name; cz.pic = null; cz.busy = true; lbl.textContent = "الصورة بتتجهز…";
       cz.pic = await shrinkPic(f); cz.busy = false;
@@ -319,7 +324,7 @@
       lbl.textContent = `✓ ${f.name} — ${cz.pic ? "هتوصل مع الطلب. اضغط لو عايز تغيّرها" : "ابعتها على الواتساب مع الطلب"}`;
     });
     czUpdate();
-    setMeta(p.name, `${p.name} جلد طبيعي متخيّط يدوي — ${fmt(salePrice(p.price, o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
+    setMeta(p.name, `${p.name}${design ? " جلد طبيعي متخيّط يدوي" : ""} — ${fmt(salePrice(p.price, o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
     setJsonLd(p, o);
   }
   /* صورة فكرة الزبون بتتصغّر وتتحفظ جوه الطلب نفسه (الطلب في Firestore أقصاه 1 ميجا) */
@@ -335,16 +340,16 @@
     } catch (e) { console.error(e); }
     return null;
   }
-  const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; return salePrice(p.price + (mat(i.material)?.add || 0), activeOffer(p, OFFERS)) + (i.initials ? +S.engravePrice || 0 : 0); };
+  const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; if (!hasDesign(p)) return salePrice(p.price, activeOffer(p, OFFERS)); return salePrice(p.price + (mat(i.material)?.add || 0), activeOffer(p, OFFERS)) + (i.initials ? +S.engravePrice || 0 : 0); };
   function czUpdate() {
     const p = cz.p, o = activeOffer(p, OFFERS), im = pImgs(p);
     const L = col(cz.leather), St = stitch(cz.stitch), So = SOLES.find((s) => s.id === cz.sole);
-    const showDesign = cz.view === "design" || !im.length;
+    const showDesign = hasDesign(p) && (cz.view === "design" || !im.length);
     /* معاينة: قطعة جلد حقيقية بتتلوّن باللون اللي اختاره، والخياطة بلون الخيط، والحروف محفورة */
     const art = `<div class="swatch m-${esc(cz.material || "smooth")}" style="--lc:${esc(L?.hex || "#8b5a32")};--sc:${esc(St?.hex || L?.hex || "#e9dcc3")}">
         <div class="sw-in"><span class="ini">${esc(cz.initials || "")}</span></div></div>
       <div class="sw-cap"><b>${esc(L?.name || "")}</b> • ${esc(mat(cz.material)?.name || "")} • خيط ${esc(St?.name || "")}</div>`;
-    $("#stage").innerHTML = showDesign ? `<div class="art">${art}</div><span class="live">معاينة بألوانك</span>` : `<img src="${esc(imgUrl(im[cz.view] || im[0], 1200))}" alt="${esc(p.name)}">`;
+    $("#stage").innerHTML = showDesign ? `<div class="art">${art}</div><span class="live">معاينة بألوانك</span>` : !im.length ? noImg(p.name) : `<img src="${esc(imgUrl(im[cz.view] || im[0], 1200))}" alt="${esc(p.name)}">`;
     $$("[data-view]").forEach((b) => b.classList.toggle("on", String(cz.view) === b.dataset.view));
     $$("[data-set]").forEach((b) => b.classList.toggle("on", String(cz[b.dataset.set]) === b.dataset.v));
     if ($("#lblLeather")) $("#lblLeather").textContent = L?.name || "";
@@ -361,6 +366,7 @@
   }
   function optsText(o) {
     const p = o.p || byId(o.pid);
+    if (!hasDesign(p)) return o.size ? "مقاس " + o.size : "";
     return [col(o.leather)?.name, MATS.length > 1 ? mat(o.material)?.name : "", "خيط " + (stitch(o.stitch)?.name || ""),
       catShape(p) === "shoe" && o.sole ? "نعل " + (SOLES.find((s) => s.id === o.sole)?.name || "") : "", o.size ? "مقاس " + o.size : "", o.initials ? "حروف: " + o.initials : ""].filter(Boolean).join(" • ");
   }
@@ -435,7 +441,7 @@
       <div class="scroll">
         ${cart.map((i, idx) => { const p = byId(i.pid);
           return `<div class="ci"><a class="thumb" href="${pUrl(p.id)}">${thumb(p)}</a>
-            <div class="ci-info"><b>${esc(p.name)}</b><small>${esc(optsText(i))}</small>${i.note ? `<small>📝 ${esc(i.note)}</small>` : ""}${i.pic ? `<small class="ci-pic"><img src="${esc(i.pic)}" alt=""> صورة تصميمك</small>` : i.ref ? `<small>📎 ابعت صورة التصميم على الواتساب</small>` : ""}<span class="price">${fmt(unitOf(i) * i.qty)}</span></div>
+            <div class="ci-info"><b>${esc(p.name)}</b>${optsText(i) ? `<small>${esc(optsText(i))}</small>` : ""}${i.note ? `<small>📝 ${esc(i.note)}</small>` : ""}${i.pic ? `<small class="ci-pic"><img src="${esc(i.pic)}" alt=""> صورة تصميمك</small>` : i.ref ? `<small>📎 ابعت صورة التصميم على الواتساب</small>` : ""}<span class="price">${fmt(unitOf(i) * i.qty)}</span></div>
             <div class="qty"><button data-ci="${idx}" data-d="1" aria-label="زوّد" class="${inCart(p.id) >= maxQtyOf(p) ? "max" : ""}">+</button><span>${i.qty}</span><button data-ci="${idx}" data-d="-1" aria-label="قلّل">${i.qty === 1 ? "🗑" : "−"}</button></div></div>`; }).join("")}
         <div class="form"><h4>بيانات الشحن</h4>
           <div class="row2">
@@ -474,12 +480,12 @@
     const order = {
       id: "MF" + Date.now().toString().slice(-6), createdAt: Date.now(), status: "new",
       customer: { name: cust.name, phone: cust.phone, city: cust.city, addr: cust.addr }, pay, shipping: ship, total: sub + ship,
-      items: cart.map((i) => ({ ...i, name: byId(i.pid).name, desc: optsText(i), unit: unitOf(i) }))
+      items: cart.map((i) => ({ ...i, ...(hasDesign(byId(i.pid)) ? {} : READY), name: byId(i.pid).name, desc: optsText(i), unit: unitOf(i) }))
     };
     const lines = [`🧵 *طلب جديد — Mofed Store*`, `رقم الطلب: *#${order.id}*`, "━━━━━━━━━━"];
-    order.items.forEach((i) => { lines.push(`▪️ *${i.qty}×* ${i.name} — ${fmt(i.unit * i.qty)}`, `   ${i.desc}`); if (i.note) lines.push(`   📝 ${i.note}`); 
+    order.items.forEach((i) => { lines.push(`▪️ *${i.qty}×* ${i.name} — ${fmt(i.unit * i.qty)}`); if (i.desc) lines.push(`   ${i.desc}`); if (i.note) lines.push(`   📝 ${i.note}`); 
       const ph = photoLink(byId(i.pid)); if (ph) lines.push(`   🖼 صورة المنتج: ${ph}`);
-      lines.push(`   🎨 التصميم المطلوب: ${designLink(i)}`);
+      lines.push(`   ${i.leather ? "🎨 التصميم المطلوب" : "🔗 صفحة المنتج"}: ${designLink(i)}`);
       if (i.pic) lines.push(`   📎 العميل رفع صورة لفكرته، موجودة مع الطلب في لوحة التحكم`);
       else if (i.ref) lines.push(`   📎 هبعت صورة التصميم دلوقتي`);
       lines.push(""); });
