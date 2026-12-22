@@ -482,6 +482,7 @@
   }
 
   /* ---------- واجهة الموقع ---------- */
+  const sizer = (name, val, label, max) => `<label class="field"><span>${label}: <output></output></span><input type="range" class="rng" name="${name}" min="60" max="${max}" step="5" value="${+val || 100}"></label>`;
   const faqRow = (x) => `<div class="faqr">
       <label class="field"><span>السؤال</span><input value="${esc(x.q)}"></label>
       <label class="field"><span>الإجابة</span><textarea rows="2" placeholder="اكتب الإجابة عشان السؤال يظهر في المتجر">${esc(x.a)}</textarea></label>
@@ -496,7 +497,10 @@
         <div class="cblock"><h3>الشريط اللي فوق خالص</h3>${t("strip", c.strip, "النص (لو في عرض شغال بيظهر العرض مكانه — سيبه فاضي عشان يختفي)")}</div>
         <div class="cblock"><h3>البانر الرئيسي</h3>
           ${t("hero.eyebrow", c.hero?.eyebrow, "سطر صغير فوق العنوان")}
+          ${sizer("hero.eyebrowSize", c.hero?.eyebrowSize, "حجم السطر الصغير", 250)}
           ${t("hero.title", c.hero?.title, "العنوان الكبير (Enter = سطر جديد)", 2)}
+          ${sizer("hero.titleSize", c.hero?.titleSize, "حجم العنوان الكبير", 140)}
+          <div class="hprev" id="hprev" aria-label="معاينة"><i></i><b></b></div>
           ${t("hero.text", c.hero?.text, "الكلام تحت العنوان", 3)}
           ${imgField("hero.img", c.hero?.img, "صورة البانر (عرضية وواضحة)")}
           <div class="row2">${t("hero.btn1", c.hero?.btn1, "زرار 1 (يروح للأقسام)")}${t("hero.btn2", c.hero?.btn2, "زرار 2 (يفتح صفحة فصّل قطعتك)")}</div></div>
@@ -526,6 +530,14 @@
         <button class="btn block">حفظ التعديلات</button>
       </div></form>`);
     wireImgFields($("#ctf"));
+    const hprev = () => {
+      const v = (k) => $(`#ctf [name="hero.${k}"]`);
+      ["eyebrowSize", "titleSize"].forEach((k) => (v(k).closest("label").querySelector("output").textContent = v(k).value + "%"));
+      const [i, b] = $("#hprev").children;
+      i.textContent = v("eyebrow").value; i.style.fontSize = 20 * v("eyebrowSize").value / 100 + "px";
+      b.textContent = v("title").value; b.style.fontSize = 44 * v("titleSize").value / 100 + "px";
+    };
+    hprev(); $("#ctf").addEventListener("input", hprev);
     $("#addFaq").onclick = () => { $("#faqRows").insertAdjacentHTML("beforeend", faqRow({})); $("#faqRows").lastElementChild.querySelector("input").focus(); };
     $("#faqRows").onclick = (e) => {
       const b = e.target.closest("[data-faq]"); if (!b) return;

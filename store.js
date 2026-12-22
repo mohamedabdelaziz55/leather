@@ -154,8 +154,9 @@
     /* آخر كارت يكمّل السطر لو العدد مش مظبوط على 3 (كمبيوتر) أو 2 (موبايل) */
     const total = CATS.length + (sale.length ? 1 : 0);
     const fill = (i) => i !== total - 1 ? "" : [total % 3 === 1 ? "span-d3" : total % 3 === 2 ? "span-d2" : "", total % 2 ? "span-m2" : ""].join(" ");
+    const zoom = (v, max) => Math.min(max, Math.max(60, +v || 100)) / 100;
     $("#main").innerHTML = `
-      <section class="hero">
+      <section class="hero" style="--he:${zoom(h.eyebrowSize, 250)};--ht:${zoom(h.titleSize, 140)}">
         <div class="hero-bg">${h.img ? `<img src="${esc(imgUrl(h.img, 1800))}" alt="" fetchpriority="high">` : ""}</div>
         <div class="wrap hero-in"><div class="hero-copy">
           ${h.eyebrow ? `<span class="eyebrow">${esc(h.eyebrow)}</span>` : ""}
