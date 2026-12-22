@@ -360,8 +360,18 @@ window.STATUSES = [
   { id: "sewing", name: "بيتخيط", icon: "🧵" },
   { id: "ready", name: "جاهز", icon: "📦" },
   { id: "shipped", name: "اتشحن", icon: "🚚" },
-  { id: "delivered", name: "وصل", icon: "🎉" }
+  { id: "delivered", name: "وصل", icon: "🎉" },
+  { id: "cancelled", name: "اتلغى", icon: "❌" }
 ];
+/* خطوات الشغل بالترتيب (من غير الملغي)، ومجموعات الطلبات في لوحة التحكم */
+window.STEPS = STATUSES.filter((s) => s.id !== "cancelled");
+window.ORDER_GROUPS = [
+  { id: "new", name: "جديدة", icon: "🆕", has: ["new"] },
+  { id: "work", name: "بتتنفّذ", icon: "🧵", has: ["confirmed", "cutting", "sewing", "ready", "shipped"] },
+  { id: "done", name: "خلصت", icon: "🎉", has: ["delivered"] },
+  { id: "cancelled", name: "ملغية", icon: "❌", has: ["cancelled"] }
+];
+window.groupOf = (o) => ORDER_GROUPS.find((g) => g.has.includes(o.status)) || ORDER_GROUPS[0];
 
 window.SOCIALS = {
   facebook: ["فيسبوك", '<path fill="currentColor" d="M14 22v-8h3l.5-3.5H14V8.3c0-1 .5-2 2-2h1.6V3.2S16.2 3 14.8 3C12 3 10.2 4.7 10.2 7.8v2.7H7V14h3.2v8z"/>'],

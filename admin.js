@@ -168,7 +168,7 @@
     if (canNotify && Notification.permission === "granted") list.slice(0, 3).forEach((o) => {
       try {
         const n = new Notification("🆕 طلب جديد — Mofed Store", { body: `#${o.id} • ${o.customer?.name || ""} • ${fmt(o.total || 0)}\n${(o.items || []).map((i) => i.qty + "× " + i.name).join("، ")}`, icon: "assets/icon-192.png", tag: o.id });
-        n.onclick = () => { window.focus(); view = "orders"; render(); n.close(); };
+        n.onclick = () => { window.focus(); view = "orders"; oFilter = "all"; render(); n.close(); };
       } catch {}
     });
   }
@@ -188,11 +188,11 @@
         <span style="display:flex;gap:16px;align-items:center">${bell()}<a href="./" target="_blank">↗ فتح المتجر</a><a href="#" id="logout">خروج</a></span></div></div>
       <div class="wrap">
         <div class="atabs">${tabs.map(([id, n]) => `<button data-v="${id}" class="${view === id ? "on" : ""}">${n}</button>`).join("")}</div>
-        ${["orders", "customers"].includes(view) ? `<div class="stats">
+        ${view === "customers" ? `<div class="stats">
           <div class="stat"><small>طلبات النهارده</small><b>${today.length}</b></div>
-          <div class="stat"><small>مبيعات النهارده</small><b>${fmt(today.reduce((a, o) => a + (o.total || 0), 0))}</b></div>
+          <div class="stat"><small>مبيعات النهارده</small><b>${fmt(today.filter((o) => o.status !== "cancelled").reduce((a, o) => a + (o.total || 0), 0))}</b></div>
           <div class="stat"><small>طلبات جديدة</small><b>${nw}</b></div>
-          <div class="stat"><small>تحت التشغيل</small><b>${orders.filter((o) => ["confirmed", "cutting", "sewing"].includes(o.status)).length}</b></div>
+          <div class="stat"><small>لسه ما خلصتش</small><b>${orders.filter((o) => groupOf(o).id === "work").length}</b></div>
         </div>` : ""}
         ${inner}
         ${fb ? "" : `<p style="text-align:center;margin:-20px 0 40px"><button class="btn sm danger" id="reset">↺ رجّع بيانات الديمو</button></p>`}
@@ -203,26 +203,37 @@
   const updown = (attr, id) => `<span class="ud"><button class="btn sm ghost" ${attr}="${id}" data-dir="-1" title="لفوق" aria-label="لفوق">↑</button><button class="btn sm ghost" ${attr}="${id}" data-dir="1" title="لتحت" aria-label="لتحت">↓</button></span>`;
 
   /* ---------- الطلبات ---------- */
+  const oDate = (t) => new Date(t).toLocaleString("ar-EG", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+  function orderCard(o) {
+    const st = STATUSES.find((s) => s.id === o.status) || STATUSES[0], g = groupOf(o).id;
+    const at = STEPS.findIndex((s) => s.id === o.status), next = at >= 0 ? STEPS[at + 1] : null, c = o.customer || {};
+    return `<article class="oc g-${g}">
+      <header><div><h3>${esc(c.name)}</h3><small><span dir="ltr">#${esc(o.id)}</span> · ${oDate(o.createdAt)}</small></div><span class="ost">${esc(st.name)}</span></header>
+      ${at >= 0 ? `<div class="oprog" aria-hidden="true">${STEPS.map((_, i) => `<i class="${i <= at ? "on" : ""}"></i>`).join("")}</div>` : ""}
+      <div class="order-items">${(o.items || []).map((i) => orderItem(o, i)).join("")}</div>
+      <dl><div><dt>الموبايل</dt><dd dir="ltr">${esc(c.phone)}</dd></div><div><dt>العنوان</dt><dd>${esc(c.city)}، ${esc(c.addr)}</dd></div><div><dt>الدفع</dt><dd>${esc(o.pay)}</dd></div>
+        <div class="otot"><dt>الإجمالي <small>شامل شحن ${fmt(o.shipping || 0)}</small></dt><dd>${fmt(o.total || 0)}</dd></div></dl>
+      <footer>
+        ${next ? `<button class="btn sm onext" data-next="${esc(o.id)}" data-to="${next.id}">حوّله لـ "${next.name}"</button>` : ""}
+        <select class="st" aria-label="حالة الطلب" data-status="${esc(o.id)}">${STATUSES.map((s) => `<option value="${s.id}" ${s.id === o.status ? "selected" : ""}>${s.name}</option>`).join("")}</select>
+        <a class="olink wa" target="_blank" rel="noopener" href="${waLink(c.phone, `أهلاً ${c.name} 👋\nطلبك #${o.id} عندنا في Mofed Store.`)}">واتساب العميل</a>
+        <button class="olink del" data-del-order="${esc(o.id)}">حذف الطلب</button>
+      </footer></article>`;
+  }
   function orders() {
-    const all = DB.orders, list = oFilter === "all" ? all : all.filter((o) => o.status === oFilter);
-    shell(`<div class="panel"><div class="panel-h"><h2>الطلبات (${all.length})</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="st" id="oFilter"><option value="all">كل الحالات</option>${STATUSES.map((s) => `<option value="${s.id}" ${oFilter === s.id ? "selected" : ""}>${s.icon} ${s.name} (${all.filter((o) => o.status === s.id).length})</option>`).join("")}</select>
-        <button class="btn sm ghost" id="expOrders">⬇ Excel</button></div></div>
-      ${list.length ? list.map((o) => `<div class="rowi" style="align-items:flex-start">
-        <div class="grow">
-          <b>#${o.id} • ${esc(o.customer?.name)} ${o.status === "new" ? `<span class="pill new">جديد</span>` : ""}</b>
-          <small>${new Date(o.createdAt).toLocaleString("ar-EG")} • <span dir="ltr">${esc(o.customer?.phone)}</span> • ${esc(o.customer?.city)} • ${esc(o.pay)}</small>
-          <small>📍 ${esc(o.customer?.addr)}</small>
-          <div class="order-items">${(o.items || []).map((i) => orderItem(o, i)).join("")}</div>
-          <small style="margin-top:6px"><b style="display:inline;color:var(--cognac)">الإجمالي: ${fmt(o.total || 0)}</b> (شامل شحن ${fmt(o.shipping || 0)})</small>
-        </div>
-        <div class="side-actions">
-          <select class="st" data-status="${o.id}">${STATUSES.map((s) => `<option value="${s.id}" ${s.id === o.status ? "selected" : ""}>${s.icon} ${s.name}</option>`).join("")}</select>
-          <a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(o.customer?.phone, `أهلاً ${o.customer?.name} 👋\nطلبك #${o.id} عندنا في Mofed Store.`)}">واتساب العميل</a>
-          <button class="btn sm danger" data-del-order="${o.id}">حذف</button>
-        </div></div>`).join("") : `<div class="empty-s">${all.length ? "مفيش طلبات بالحالة دي." : "لسه مفيش طلبات. أول ما حد يطلب من المتجر هيظهر هنا على طول."}</div>`}
-    </div>`);
-    $("#oFilter").onchange = (e) => { oFilter = e.target.value; render(); };
+    const all = DB.orders, inG = (g) => all.filter((o) => groupOf(o).id === g);
+    /* oFilter: "all" أو مجموعة "g:work" أو حالة بعينها "sewing" */
+    const list = oFilter === "all" ? all : oFilter.startsWith("g:") ? inG(oFilter.slice(2)) : all.filter((o) => o.status === oFilter);
+    const cur = oFilter === "all" ? "all" : oFilter.startsWith("g:") ? oFilter.slice(2) : groupOf({ status: oFilter }).id;
+    const td = all.filter((o) => new Date(o.createdAt).toDateString() === new Date().toDateString() && o.status !== "cancelled");
+    const work = ORDER_GROUPS.find((g) => g.id === "work");
+    shell(`<div class="ohead"><div><h2>الطلبات</h2><p>النهارده: ${td.length} طلب · ${fmt(td.reduce((a, o) => a + (o.total || 0), 0))}</p></div>
+        <button class="olink" id="expOrders">تنزيل Excel</button></div>
+      <div class="oseg" role="group" aria-label="حالات الطلبات">${[{ id: "all", name: "الكل" }, ...ORDER_GROUPS].map((g) => `<button data-og="${g.id === "all" ? "all" : "g:" + g.id}" class="g-${g.id} ${cur === g.id ? "on" : ""}" aria-pressed="${cur === g.id}"><b>${g.id === "all" ? all.length : inG(g.id).length}</b><span>${g.name}</span></button>`).join("")}</div>
+      ${cur === "work" ? `<div class="osub">${[["g:work", "كلهم"], ...work.has.map((id) => [id, STATUSES.find((s) => s.id === id).name])].map(([v, n]) => `<button data-og="${v}" class="${oFilter === v ? "on" : ""}">${n}${v === "g:work" ? "" : ` (${all.filter((o) => o.status === v).length})`}</button>`).join("")}</div>` : ""}
+      ${list.length ? `<div class="olist">${list.map(orderCard).join("")}</div>` : `<div class="panel"><div class="empty-s">${all.length ? "مفيش طلبات هنا دلوقتي." : "لسه مفيش طلبات. أول ما حد يطلب من المتجر هيظهر هنا على طول."}</div></div>`}`);
+    $$("[data-og]").forEach((b) => (b.onclick = () => { oFilter = b.dataset.og; render(); }));
+    $$("[data-next]").forEach((b) => (b.onclick = async () => { b.disabled = true; if (await run(DB.setOrderStatus(b.dataset.next, b.dataset.to), "الحالة اتحدثت ✓")) render(); else b.disabled = false; }));
     $("#expOrders").onclick = () => csv(`orders-${today()}.csv`, ["رقم الطلب", "التاريخ", "الحالة", "الاسم", "الموبايل", "المحافظة", "العنوان", "الدفع", "المنتجات", "الشحن", "الإجمالي"],
       DB.orders.map((o) => [o.id, new Date(o.createdAt).toLocaleString("ar-EG"), STATUSES.find((s) => s.id === o.status)?.name, o.customer?.name, o.customer?.phone, o.customer?.city, o.customer?.addr, o.pay,
         (o.items || []).map((i) => `${i.qty}× ${i.name} (${i.desc})`).join(" | "), o.shipping, o.total]));
@@ -235,7 +246,7 @@
     return `<div class="oi">
       ${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="افتح صورة المنتج"><img src="${esc(imgUrl(pImgs(p)[0], 160))}" alt="${esc(i.name)}"></a>` : `<span class="noth">${esc(String(i.name || "").slice(0, 2))}</span>`}
       <section><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${esc(i.desc)}${i.note ? " • 📝 " + esc(i.note) : ""}</small>
-        ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">🎨 شوف التصميم</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
+        ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">شوف التصميم</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
         ${pic ? `<a class="cpic" href="${pic}" download="${esc(o.id)}-design.jpg" title="نزّل الصورة"><img src="${pic}" alt="صورة العميل"><span>📎 صورة العميل<br><u>نزّلها</u></span></a>` : i.ref ? `<small>📎 العميل هيبعت صورة تصميمه على الواتساب</small>` : ""}
       </section></div>`;
   }
@@ -247,7 +258,7 @@
       const key = String(o.customer?.phone || "").replace(/\D/g, "").replace(/^20/, "0") || o.id;
       const c = m.get(key) || { ...o.customer, phone: o.customer?.phone, orders: 0, total: 0, first: o.createdAt, last: 0 };
       Object.assign(c, { name: o.customer?.name || c.name, city: o.customer?.city || c.city, addr: o.customer?.addr || c.addr });
-      c.orders++; c.total += o.total || 0; c.last = o.createdAt; m.set(key, c);
+      c.orders++; if (o.status !== "cancelled") c.total += o.total || 0; c.last = o.createdAt; m.set(key, c);
     });
     return [...m.values()].sort((a, b) => b.last - a.last);
   }
@@ -411,9 +422,10 @@
     let rows = clone(DB.all("govs"));
     shell(`<form class="panel" id="gf"><div class="panel-h"><h2>المحافظات وأسعار التوصيل</h2><button class="btn sm">حفظ</button></div>
       <p class="hint">اقفل أي محافظة عشان تختفي من السلة ومحدش يقدر يطلب منها. السعر 0 معناه توصيل مجاني. أي تعديل محتاج تدوس "حفظ".</p>
+      <div class="gbulk"><label for="gAll"><b>عدّل كل الأسعار مرة واحدة</b><small>اكتب المبلغ واختار. المحافظات المجانية بتفضل مجانية مع الزيادة والتنقيص.</small></label>
+        <div><input class="input" id="gAll" type="number" min="0" placeholder="مثلاً 5" inputmode="numeric"><button type="button" class="btn sm" data-gstep="1">زوّد</button><button type="button" class="btn sm ghost" data-gstep="-1">نقّص</button><button type="button" class="btn sm ghost" id="gAllBtn">خليه سعر الكل</button></div></div>
       <div class="gtools"><span id="gCount"></span>
-        <input class="input" id="gAll" type="number" min="0" placeholder="سعر موحّد" aria-label="سعر موحّد"><button type="button" class="btn sm ghost" id="gAllBtn">طبّقه على الكل</button>
-        <button type="button" class="btn sm ghost" data-gall="1">شغّل الكل</button><button type="button" class="btn sm ghost" data-gall="0">وقّف الكل</button></div>
+        <button type="button" class="olink" data-gall="1">شغّل الكل</button><button type="button" class="olink" data-gall="0">وقّف الكل</button></div>
       <div class="govs" id="gRows"></div>
       <div class="gtools"><input class="input" id="gNew" placeholder="محافظة أو منطقة جديدة" aria-label="اسم المحافظة الجديدة" style="flex:1"><input class="input" id="gNewP" type="number" min="0" placeholder="السعر" aria-label="سعر التوصيل"><button type="button" class="btn sm" id="gAdd">إضافة</button></div>
       <div class="form"><button class="btn block">حفظ</button></div></form>`);
@@ -429,14 +441,24 @@
     $("#gRows").onchange = (e) => { if (e.target.matches("[data-go]")) { e.target.closest(".gov").classList.toggle("off", !e.target.checked); read(); count(); } };
     $("#gRows").onclick = (e) => { const b = e.target.closest("[data-grm]"); if (!b) return; read(); const r = rows[+b.dataset.grm]; if (confirm(`تحذف "${r.name}" خالص؟ لو عايز توقفها مؤقتاً اقفلها بس.`)) { rows.splice(+b.dataset.grm, 1); draw(); } };
     $$("[data-gall]").forEach((b) => (b.onclick = () => { read(); rows.forEach((r) => (r.on = b.dataset.gall === "1")); draw(); }));
-    $("#gAllBtn").onclick = () => { const v = $("#gAll").value; if (v === "" || +v < 0) return toast("اكتب السعر الأول"); read(); rows.forEach((r) => (r.price = +v)); draw(); };
+    $("#gAllBtn").onclick = () => { const v = $("#gAll").value; if (v === "" || +v < 0) return toast("اكتب السعر الأول"); read(); rows.forEach((r) => (r.price = +v)); draw(); toast("اتطبق على الكل، دوس حفظ"); };
+    /* زيادة أو تنقيص نفس المبلغ من كل المحافظات: المجاني بيفضل مجاني، والتنقيص ما يخليش محافظة مجانية بالغلط */
+    $$("[data-gstep]").forEach((b) => (b.onclick = () => {
+      const v = +$("#gAll").value, d = v * +b.dataset.gstep;
+      if (!(v > 0)) return toast("اكتب المبلغ الأول");
+      read(); const paid = rows.filter((r) => +r.price > 0), low = paid.find((r) => +r.price + d <= 0);
+      if (!paid.length) return toast("كل المحافظات مجانية");
+      if (low) return toast(`ما ينفعش: ${low.name} سعرها ${low.price} بس`);
+      paid.forEach((r) => (r.price = +r.price + d)); draw();
+      toast(`${d > 0 ? "زاد" : "نقص"} ${v} ج.م على ${paid.length} محافظة، دوس حفظ`);
+    }));
     $("#gAdd").onclick = () => {
       const name = $("#gNew").value.trim(), price = $("#gNewP").value;
       if (!name || price === "" || +price < 0) return toast("اكتب الاسم والسعر");
       read(); if (rows.some((r) => normAr(r.name) === normAr(name))) return toast("المحافظة دي موجودة");
       rows.push({ id: uid("g"), name, price: +price, on: true }); $("#gNew").value = $("#gNewP").value = ""; draw(); toast("اتضافت، دوس حفظ");
     };
-    ["gNew", "gNewP", "gAll"].forEach((id) => ($("#" + id).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $(id === "gAll" ? "#gAllBtn" : "#gAdd").click(); } }));
+    ["gNew", "gNewP", "gAll"].forEach((id) => ($("#" + id).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); if (id !== "gAll") $("#gAdd").click(); } }));
     $("#gf").onsubmit = async (e) => {
       e.preventDefault(); read();
       if (new Set(rows.map((r) => normAr(r.name))).size !== rows.length) return toast("في اسم متكرر");

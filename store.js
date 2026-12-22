@@ -526,7 +526,7 @@
       try { o = await DB.getTrack(id); } catch (e) { console.error(e); failed = true; }
       if (req !== trackReq || !sh.classList.contains("show")) return;
     }
-    const idx = o ? STATUSES.findIndex((s) => s.id === o.status) : -1;
+    const idx = o ? STEPS.findIndex((s) => s.id === o.status) : -1;
     sh.innerHTML = `<div class="head"><h2>${fresh ? "تم استلام طلبك 🎉" : "تتبع طلبك"}</h2><button class="x" data-close aria-label="قفل">✕</button></div>
       <div class="scroll"><div class="track-body">
         <label class="field"><span>رقم الطلب</span><div class="ini"><input class="input" id="tId" value="${esc(id)}" placeholder="MF123456" dir="ltr" style="letter-spacing:2px"><button class="btn" id="tGo" style="height:46px">بحث</button></div></label>
@@ -534,7 +534,7 @@
         ${o ? `<p>${fresh ? `<b>${esc(fresh.customer.name)}</b> • ` : `طلب <b dir="ltr">#${esc(id)}</b> • `}${new Date(o.createdAt).toLocaleDateString("ar-EG")} • ${fmt(o.total)}</p>
           ${fresh ? `<p style="color:var(--muted);font-size:14px;margin-top:6px">احفظ رقم الطلب <b style="color:var(--cognac)">#${esc(id)}</b> عشان تتابع شغلك وهو بيتعمل.</p>
             <a class="btn wa block" style="margin-top:12px" href="${esc(lastWa)}" target="_blank" rel="noopener">الواتساب ما فتحش؟ اضغط هنا</a>` : ""}
-          <ul class="timeline">${STATUSES.map((s, i) => `<li class="${i <= idx ? "done" : ""} ${i === idx ? "cur" : ""}"><i>${i <= idx ? s.icon : i + 1}</i><b>${s.name}</b></li>`).join("")}</ul>` : ""}
+          ${o.status === "cancelled" ? `<p style="color:var(--red);font-weight:600;margin-top:14px">الطلب ده اتلغى. لو في أي استفسار كلمنا على الواتساب.</p>` : `<ul class="timeline">${STEPS.map((s, i) => `<li class="${i <= idx ? "done" : ""} ${i === idx ? "cur" : ""}"><i>${i <= idx ? s.icon : i + 1}</i><b>${s.name}</b></li>`).join("")}</ul>`}` : ""}
       </div></div>`;
     $("#tGo").onclick = () => openTrack($("#tId").value);
     $("#tId").onkeydown = (e) => e.key === "Enter" && openTrack($("#tId").value);
