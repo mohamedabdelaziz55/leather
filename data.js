@@ -273,17 +273,17 @@ window.DB = {
   },
   async getPics(id) { return (this._pics[id] ??= (await this._F.getDoc(this._ref("pics", id))).data()?.p || {}); },
   async getTrack(id) {
-    if (this.mode === "local") { const o = this._ls("orders").find((x) => x.id === id); return o ? { status: o.status, createdAt: o.createdAt, total: o.total } : null; }
+    if (this.mode === "local") { const o = stepNow(this._ls("orders").find((x) => x.id === id)); return o ? { status: o.status, createdAt: o.createdAt, total: o.total } : null; }
     const s = await this._F.getDoc(this._ref("track", id));
-    return s.exists() ? s.data() : null;
+    return s.exists() ? stepNow(s.data()) : null;
   },
 
-  _merge() { this.orders = [...new Map([...this._old, ...this._today, ...this._open]).values()].sort((a, b) => b.createdAt - a.createdAt); },
+  _merge() { this.orders = [...new Map([...this._old, ...this._today, ...this._open]).values()].map(stepNow).sort((a, b) => b.createdAt - a.createdAt); },
   _cutoff() { const d = +this.all("settings").keepDays; return d > 0 ? Date.now() - d * 864e5 : 0; },
   /* الأدمن: الطلبات الجديدة بتظهر لوحدها من غير refresh */
   watchOrders(cb, onErr) {
     this._cb = cb;
-    if (this.mode === "local") { this.orders = this._ls("orders"); return this.refreshCounts().then(cb); }
+    if (this.mode === "local") { this.orders = this._ls("orders").map(stepNow); return this.refreshCounts().then(cb); }
     const F = this._F, col = F.collection(this._db, "orders"), day = new Date().setHours(0, 0, 0, 0), ready = new Set();
     this._unwatch?.();
     this._open = new Map(); this._today = new Map(); this._old = new Map(); this._last = null; this.more = true;
@@ -427,23 +427,24 @@ window.salePrice = (price, offer) => (offer ? Math.round(price * (1 - offer.perc
 
 window.STATUSES = [
   { id: "new", name: "طلب جديد", icon: "🆕" },
-  { id: "confirmed", name: "اتأكد", icon: "✅" },
-  { id: "cutting", name: "بيتقص", icon: "✂️" },
-  { id: "sewing", name: "بيتخيط", icon: "🧵" },
-  { id: "ready", name: "جاهز", icon: "📦" },
+  { id: "confirmed", name: "تم تأكيد الطلب", icon: "✅" },
+  { id: "preparing", name: "بيتم تجهيزه", icon: "🧵" },
+  { id: "ready", name: "الأوردر جاهز", icon: "📦" },
   { id: "shipped", name: "اتشحن", icon: "🚚" },
-  { id: "delivered", name: "وصل", icon: "🎉" },
+  { id: "delivered", name: "تم التوصيل", icon: "🎉" },
   { id: "cancelled", name: "اتلغى", icon: "❌" }
 ];
 /* خطوات الشغل بالترتيب (من غير الملغي)، ومجموعات الطلبات في لوحة التحكم */
 window.STEPS = STATUSES.filter((s) => s.id !== "cancelled");
 window.ORDER_GROUPS = [
   { id: "new", name: "جديدة", icon: "🆕", has: ["new"] },
-  { id: "work", name: "بتتنفّذ", icon: "🧵", has: ["confirmed", "cutting", "sewing", "ready", "shipped"] },
+  { id: "work", name: "بتتنفّذ", icon: "🧵", has: ["confirmed", "preparing", "ready", "shipped"] },
   { id: "done", name: "خلصت", icon: "🎉", has: ["delivered"] },
   { id: "cancelled", name: "ملغية", icon: "❌", has: ["cancelled"] }
 ];
-window.OPEN_STATUSES = ORDER_GROUPS.filter((g) => g.id === "new" || g.id === "work").flatMap((g) => g.has);
+window.OPEN_STATUSES = ORDER_GROUPS.filter((g) => g.id === "new" || g.id === "work").flatMap((g) => g.has).concat("cutting", "sewing");
+/* مراحل قديمة اتدمجت في "بيتم تجهيزه": أي طلب متسجل بيها بيتقرا بالاسم الجديد */
+window.stepNow = (o) => o && ["cutting", "sewing"].includes(o.status) ? { ...o, status: "preparing" } : o;
 window.groupOf = (o) => ORDER_GROUPS.find((g) => g.has.includes(o.status)) || ORDER_GROUPS[0];
 
 window.SOCIALS = {

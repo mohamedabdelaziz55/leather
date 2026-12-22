@@ -214,7 +214,7 @@
       <dl><div><dt>الموبايل</dt><dd dir="ltr">${esc(c.phone)}</dd></div><div><dt>العنوان</dt><dd>${esc(c.city)}، ${esc(c.addr)}</dd></div><div><dt>الدفع</dt><dd>${esc(o.pay)}</dd></div>
         <div class="otot"><dt>الإجمالي <small>شامل شحن ${fmt(o.shipping || 0)}</small></dt><dd>${fmt(o.total || 0)}</dd></div></dl>
       <footer>
-        ${next ? `<button class="btn sm onext" data-next="${esc(o.id)}" data-to="${next.id}">حوّله لـ "${next.name}"</button>` : ""}
+        ${next ? `<button class="btn sm onext" data-next="${esc(o.id)}" data-to="${next.id}">التالي: ${next.name}</button>` : ""}
         <select class="st" aria-label="حالة الطلب" data-status="${esc(o.id)}">${STATUSES.map((s) => `<option value="${s.id}" ${s.id === o.status ? "selected" : ""}>${s.name}</option>`).join("")}</select>
         <a class="olink wa" target="_blank" rel="noopener" href="${waLink(c.phone, `أهلاً ${c.name} 👋\nطلبك #${o.id} عندنا في Mofed Store.`)}">واتساب العميل</a>
         <button class="olink del" data-del-order="${esc(o.id)}">حذف الطلب</button>
@@ -222,7 +222,7 @@
   }
   function orders() {
     const all = DB.orders, k = DB.counts, inG = (g) => all.filter((o) => groupOf(o).id === g);
-    /* oFilter: "all" أو مجموعة "g:work" أو حالة بعينها "sewing" */
+    /* oFilter: "all" أو مجموعة "g:work" أو حالة بعينها "preparing" */
     const list = oFilter === "all" ? all : oFilter.startsWith("g:") ? inG(oFilter.slice(2)) : all.filter((o) => o.status === oFilter);
     const cur = oFilter === "all" ? "all" : oFilter.startsWith("g:") ? oFilter.slice(2) : groupOf({ status: oFilter }).id;
     const td = all.filter((o) => new Date(o.createdAt).toDateString() === new Date().toDateString() && o.status !== "cancelled");
