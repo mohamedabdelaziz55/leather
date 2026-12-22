@@ -86,6 +86,12 @@
   .pimg button{position:absolute;top:4px;inset-inline-start:4px;width:26px;height:26px;border-radius:50%;background:#fffe;font-size:13px;color:var(--cognac)}
   .pimg .rm{inset-inline-start:auto;inset-inline-end:4px;color:var(--red)}
   .pimg .main{position:absolute;bottom:0;inset-inline:0;background:#2e1c12cc;color:#fff;font-size:11px;text-align:center;padding:2px}
+  .gtools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px}.gtools .input{width:130px;min-height:38px}
+  #gCount{font-weight:700;color:var(--cognac);margin-inline-end:auto}
+  .govs{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:8px;padding:4px 16px}
+  .gov{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+  .gov.off{background:#f4f1ed}.gov.off [data-gn],.gov.off [data-gp]{opacity:.5}
+  .gov .input{min-height:38px;padding:6px 10px}.gov [data-gn]{flex:1;min-width:0}.gov [data-gp]{width:76px}.gov .x{width:30px;height:30px;font-size:13px;color:var(--muted)}
   .soc{display:flex;gap:8px;align-items:center;margin-bottom:8px}.soc select{flex:0 0 120px}.soc .input{min-height:38px}
   .sheet{width:min(560px,100%)}
 </style>
@@ -96,7 +102,7 @@
 <aside class="sheet narrow" id="sheet" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast"></div>
 <script src="firebase-config.js?v=c4e29765"></script>
-<script src="data.js?v=217f84d1"></script>
-<script src="admin.js?v=61696950"></script>
+<script src="data.js?v=94990b91"></script>
+<script src="admin.js?v=5389f022"></script>
 </body>
 </html>

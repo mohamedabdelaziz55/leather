@@ -48,9 +48,10 @@
     return;
   }
 
-  let P, CATS, COLORS, STITCH, SOLES, MATS, OFFERS, C, S;
+  let GOVS, P, CATS, COLORS, STITCH, SOLES, MATS, OFFERS, C, S;
   const load = () => {
     C = DB.all("content"); S = DB.all("settings");
+    GOVS = DB.all("govs").filter((g) => g.on !== false);
     P = DB.all("products").filter((p) => p.on !== false);
     CATS = DB.all("categories").filter((c) => c.on !== false);
     P = P.filter((p) => CATS.some((c) => c.id === p.cat));
@@ -291,7 +292,7 @@
           </div>
           <div class="acc">
             ${S.makingDays ? `<details open><summary>مدة التنفيذ</summary><p>كل قطعة بتتعمل مخصوص ليك بعد تأكيد الطلب، وبتاخد ${esc(S.makingDays)}.</p></details>` : ""}
-            <details><summary>الشحن والدفع</summary><p>بنشحن لكل محافظات مصر${S.shipping ? ` بـ ${fmt(S.shipping)}` : ""}. الدفع كاش عند الاستلام أو تحويل.</p></details>
+            <details><summary>الشحن والدفع</summary><p>${shipText()} الدفع كاش عند الاستلام أو تحويل.</p></details>
             <details><summary>الخامة والعناية</summary><p>جلد طبيعي 100% بيتغير لونه ويحلو مع الاستعمال. امسحه بقماشة ناشفة وابعده عن المية.</p></details>
           </div>
         </div>
@@ -369,6 +370,14 @@
      السلة
      ========================================================= */
   /* الحد الأقصى بيتحسب على المنتج كله، حتى لو متضاف بأكتر من لون أو مقاس */
+  const govOf = (name) => name ? GOVS.find((g) => normAr(g.name) === normAr(name)) : null;
+  const shipFmt = (n) => +n > 0 ? fmt(+n) : "مجاني";
+  function shipText() {
+    if (!GOVS.length) return "التوصيل متوقف مؤقتاً.";
+    const pr = GOVS.map((g) => +g.price || 0), lo = Math.min(...pr), hi = Math.max(...pr);
+    const where = GOVS.length === DB.all("govs").length ? "بنشحن لكل محافظات مصر" : GOVS.length <= 6 ? "بنشحن لـ " + GOVS.map((g) => g.name).join("، ") : `بنشحن لـ ${GOVS.length} محافظة`;
+    return `${where}. سعر التوصيل ${lo === hi ? shipFmt(lo) : `حسب المحافظة: من ${shipFmt(lo)} لـ ${fmt(hi)}`}.`;
+  }
   const inCart = (pid) => cart.reduce((a, i) => a + (i.pid === pid ? i.qty : 0), 0);
   const limitToast = (p) => toast(`أقصى كمية من "${p.name}" هي ${maxQtyOf(p)}. لكمية أكبر كلمنا واتساب`);
   const subtotal = () => cart.reduce((a, i) => a + unitOf(i) * i.qty, 0);
@@ -392,7 +401,7 @@
         <div class="empty"><h3>السلة فاضية</h3><p>اختار قطعة وفصّلها على ذوقك</p><br><a class="btn" href="./#cats" data-close>تصفّح المنتجات</a></div>`;
       return openSheet();
     }
-    const sub = subtotal(), ship = +S.shipping || 0;
+    const sub = subtotal();
     sh.innerHTML = `<div class="head"><h2>السلة</h2><button class="x" data-close aria-label="قفل">✕</button></div>
       <div class="scroll">
         ${cart.map((i, idx) => { const p = byId(i.pid);
@@ -404,14 +413,23 @@
             <label class="field" data-req><span>الاسم *</span><input id="fName" value="${esc(cust.name)}" autocomplete="name"></label>
             <label class="field" data-req="phone"><span>الموبايل *</span><input id="fPhone" type="tel" dir="ltr" value="${esc(cust.phone)}" autocomplete="tel"></label>
           </div>
-          <label class="field" data-req><span>المحافظة *</span><select id="fCity" autocomplete="address-level1"><option value="">اختار المحافظة</option>${GOVS.map((g) => `<option ${normAr(g) === normAr(cust.city) ? "selected" : ""}>${g}</option>`).join("")}</select></label>
+          <label class="field" data-req><span>المحافظة *</span><select id="fCity" autocomplete="address-level1"><option value="">اختار المحافظة</option>${GOVS.map((g) => `<option value="${esc(g.name)}" ${govOf(cust.city) === g ? "selected" : ""}>${esc(g.name)} — ${shipFmt(g.price)}</option>`).join("")}</select>${GOVS.length ? "" : `<small style="color:var(--red)">التوصيل متوقف مؤقتاً، كلمنا واتساب</small>`}</label>
           <label class="field" data-req><span>العنوان بالتفصيل *</span><textarea id="fAddr">${esc(cust.addr)}</textarea></label>
           <label class="field"><span>طريقة الدفع</span><select id="fPay"><option>كاش عند الاستلام</option><option>فودافون كاش</option><option>إنستاباي</option></select></label>
         </div>
-        <div class="sum"><div><span>المنتجات</span><span>${fmt(sub)}</span></div><div><span>الشحن</span><span>${fmt(ship)}</span></div><div class="tot"><span>الإجمالي</span><span>${fmt(sub + ship)}</span></div></div>
+        <div class="sum"><div><span>المنتجات</span><span>${fmt(sub)}</span></div><div><span>الشحن</span><span id="sShip"></span></div><div class="tot"><span>الإجمالي</span><span id="sTot"></span></div></div>
         <p style="font-size:13px;color:var(--muted);padding:0 20px 18px">الطلب هيتسجل برقم تقدر تتابعه، والواتساب هيفتح بالتفاصيل كاملة عشان نأكد معاك.</p>
       </div>
-      <div class="sheet-foot"><button class="btn wa block" id="sendBtn">ابعت الطلب على واتساب • ${fmt(sub + ship)}</button></div>`;
+      <div class="sheet-foot"><button class="btn wa block" id="sendBtn"></button></div>`;
+    /* سعر التوصيل بيتغير مع المحافظة من غير ما نعيد رسم السلة */
+    const drawSum = () => {
+      const g = govOf($("#fCity").value), tot = sub + (g ? +g.price || 0 : 0);
+      $("#sShip").textContent = g ? shipFmt(g.price) : "اختار المحافظة";
+      $("#sTot").textContent = fmt(tot);
+      $("#sendBtn").textContent = `ابعت الطلب على واتساب • ${fmt(tot)}`;
+    };
+    $("#fCity").onchange = (e) => { e.target.closest(".field").classList.remove("err"); drawSum(); };
+    drawSum();
     openSheet();
   }
   function readCust() {
@@ -423,7 +441,7 @@
     let ok = true;
     $$("#sheet .field[data-req]").forEach((f) => { const v = $("input,textarea,select", f).value.trim(); const bad = f.dataset.req === "phone" ? v.replace(/\D/g, "").length < 10 : !v; f.classList.toggle("err", bad); if (bad) ok = false; });
     if (!ok) return toast("كمّل البيانات المطلوبة");
-    const pay = $("#fPay").value, sub = subtotal(), ship = +S.shipping || 0;
+    const pay = $("#fPay").value, sub = subtotal(), ship = +govOf(cust.city)?.price || 0;
     const order = {
       id: "MF" + Date.now().toString().slice(-6), createdAt: Date.now(), status: "new",
       customer: { name: cust.name, phone: cust.phone, city: cust.city, addr: cust.addr }, pay, shipping: ship, total: sub + ship,
@@ -431,7 +449,7 @@
     };
     const lines = [`🧵 *طلب جديد — Mofed Store*`, `رقم الطلب: *#${order.id}*`, "━━━━━━━━━━"];
     order.items.forEach((i) => { lines.push(`▪️ *${i.qty}×* ${i.name} — ${fmt(i.unit * i.qty)}`, `   ${i.desc}`); if (i.note) lines.push(`   📝 ${i.note}`); if (i.ref) lines.push(`   📎 هبعت صورة التصميم دلوقتي`); });
-    lines.push("━━━━━━━━━━", `الشحن: ${fmt(order.shipping)}`, `💰 *الإجمالي: ${fmt(order.total)}*`, `💳 الدفع: ${pay}`, "━━━━━━━━━━",
+    lines.push("━━━━━━━━━━", `الشحن (${cust.city}): ${shipFmt(order.shipping)}`, `💰 *الإجمالي: ${fmt(order.total)}*`, `💳 الدفع: ${pay}`, "━━━━━━━━━━",
       `👤 ${cust.name}`, `📞 ${cust.phone}`, `📍 ${cust.city} — ${cust.addr}`, "", `تتبع الطلب: ${new URL("./?track=" + order.id, location.href).href}`);
     const url = `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(lines.join("\n"))}`;
     cart = []; saveCart();

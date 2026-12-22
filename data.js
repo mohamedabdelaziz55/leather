@@ -11,13 +11,15 @@ window.SHOP = {
 const PH = (f) => "assets/photos/" + f;
 const SCHEMA = 2;
 
+/* محافظات مصر — سعر التوصيل مبدئي وموحّد لحد ما العميل يحدد أسعاره من لوحة التحكم ← الشحن */
+const GOV_NAMES = ["القاهرة", "الجيزة", "الإسكندرية", "القليوبية", "الشرقية", "الدقهلية", "الغربية", "المنوفية", "البحيرة", "كفر الشيخ", "دمياط", "بورسعيد", "الإسماعيلية", "السويس", "شمال سيناء", "جنوب سيناء", "الفيوم", "بني سويف", "المنيا", "أسيوط", "سوهاج", "قنا", "الأقصر", "أسوان", "البحر الأحمر", "الوادي الجديد", "مطروح"];
+
 const SEED = {
   schema: SCHEMA,
   settings: {
     whatsapp: "201201615167",
     phone: "01003385644",
     area: "باكوس، الإسكندرية",
-    shipping: 75,
     engravePrice: 150,
     makingDays: "7–10 أيام",
     maxQty: 5, // أقصى كمية من المنتج الواحد في الطلب (لو المنتج مالوش حد خاص بيه)
@@ -73,6 +75,7 @@ const SEED = {
     },
     footer: "جلد طبيعي، صُنع يدوياً... على ذوقك الخاص"
   },
+  govs: GOV_NAMES.map((name, i) => ({ id: "g" + (i + 1), name, price: 75, on: true })),
   categories: [
     { id: "bags", name: "شنط", desc: "شنط يد وكتف وضهر من جلد طبيعي.", img: PH("bag-tote.jpg"), shape: "bag", on: true },
     { id: "wallets", name: "محافظ وكارتات", desc: "محافظ وكارت هولدر رفيعة تعيش معاك.", img: PH("wallet-zip-keys.jpg"), shape: "wallet", on: true },
@@ -138,7 +141,7 @@ const SEED = {
      track/{id}         ← الحالة بس، من غير بيانات شخصية (صفحة التتبع)
      private/cloudinary ← مفاتيح رفع ومسح الصور (الأدمن بس)
    ========================================================= */
-const CATALOG = ["settings", "content", "categories", "colors", "stitches", "soles", "materials", "products", "offers"];
+const CATALOG = ["govs", "settings", "content", "categories", "colors", "stitches", "soles", "materials", "products", "offers"];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /* تحديث كلام وصور الواجهة (ديسمبر 2026): أي جزء لسه على القيمة المبدئية القديمة بياخد الجديدة،
@@ -324,7 +327,6 @@ window.DB = {
 window.fmt = (n) => Number(n).toLocaleString("en-US") + " " + SHOP.currency;
 window.uid = (p) => p + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
 window.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-window.GOVS = ["القاهرة", "الجيزة", "الإسكندرية", "القليوبية", "الشرقية", "الدقهلية", "الغربية", "المنوفية", "البحيرة", "كفر الشيخ", "دمياط", "بورسعيد", "الإسماعيلية", "السويس", "شمال سيناء", "جنوب سيناء", "الفيوم", "بني سويف", "المنيا", "أسيوط", "سوهاج", "قنا", "الأقصر", "أسوان", "البحر الأحمر", "الوادي الجديد", "مطروح"];
 window.maxQtyOf = (p) => Math.floor(+p?.max) > 0 ? Math.floor(+p.max) : Math.floor(+SHOP.maxQty) > 0 ? Math.floor(+SHOP.maxQty) : 5;
 /* توحيد الحروف العربي عشان البحث: أ/إ/آ=ا، ة=ه، ى=ي، ومن غير تشكيل */
 window.normAr = (s) => String(s ?? "").toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();

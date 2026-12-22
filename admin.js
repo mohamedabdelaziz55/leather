@@ -182,7 +182,7 @@
     const orders = DB.orders;
     const today = orders.filter((o) => new Date(o.createdAt).toDateString() === new Date().toDateString());
     const nw = orders.filter((o) => o.status === "new").length;
-    const tabs = [["orders", `الطلبات${nw ? ` (${nw})` : ""}`], ["customers", "العملاء"], ["products", "المنتجات"], ["categories", "الأقسام"], ["offers", "العروض"], ["content", "واجهة الموقع"], ["options", "الألوان والخامات"], ["settings", "الإعدادات"]];
+    const tabs = [["orders", `الطلبات${nw ? ` (${nw})` : ""}`], ["customers", "العملاء"], ["products", "المنتجات"], ["categories", "الأقسام"], ["offers", "العروض"], ["shipping", "الشحن"], ["content", "واجهة الموقع"], ["options", "الألوان والخامات"], ["settings", "الإعدادات"]];
     app.innerHTML = `<div class="bar"><div class="wrap bar-in">
         <div class="logo"><img src="assets/logo-sm.jpg" alt="" width="40" height="40"><span><b>لوحة التحكم</b><small>Mofed Store</small></span></div>
         <span style="display:flex;gap:16px;align-items:center">${bell()}<a href="./" target="_blank">↗ فتح المتجر</a><a href="#" id="logout">خروج</a></span></div></div>
@@ -394,6 +394,46 @@
     };
   }
 
+  /* ---------- الشحن: المحافظات وأسعار التوصيل ---------- */
+  function shipping() {
+    let rows = clone(DB.all("govs"));
+    shell(`<form class="panel" id="gf"><div class="panel-h"><h2>المحافظات وأسعار التوصيل</h2><button class="btn sm">حفظ</button></div>
+      <p class="hint">اقفل أي محافظة عشان تختفي من السلة ومحدش يقدر يطلب منها. السعر 0 معناه توصيل مجاني. أي تعديل محتاج تدوس "حفظ".</p>
+      <div class="gtools"><span id="gCount"></span>
+        <input class="input" id="gAll" type="number" min="0" placeholder="سعر موحّد" aria-label="سعر موحّد"><button type="button" class="btn sm ghost" id="gAllBtn">طبّقه على الكل</button>
+        <button type="button" class="btn sm ghost" data-gall="1">شغّل الكل</button><button type="button" class="btn sm ghost" data-gall="0">وقّف الكل</button></div>
+      <div class="govs" id="gRows"></div>
+      <div class="gtools"><input class="input" id="gNew" placeholder="محافظة أو منطقة جديدة" aria-label="اسم المحافظة الجديدة" style="flex:1"><input class="input" id="gNewP" type="number" min="0" placeholder="السعر" aria-label="سعر التوصيل"><button type="button" class="btn sm" id="gAdd">إضافة</button></div>
+      <div class="form"><button class="btn block">حفظ</button></div></form>`);
+    const read = () => $$("#gRows .gov").forEach((el, i) => { rows[i].name = $("[data-gn]", el).value.trim(); rows[i].price = $("[data-gp]", el).value; rows[i].on = $("[data-go]", el).checked; });
+    const count = () => { $("#gCount").textContent = `شغال ${rows.filter((r) => r.on !== false).length} من ${rows.length}`; };
+    const draw = () => {
+      $("#gRows").innerHTML = rows.map((r, i) => `<div class="gov ${r.on === false ? "off" : ""}"><label class="switch" title="شغالة / متوقفة"><input type="checkbox" data-go ${r.on !== false ? "checked" : ""} aria-label="تشغيل ${esc(r.name)}"><span></span></label>
+        <input class="input" data-gn value="${esc(r.name)}" aria-label="اسم المحافظة" required><input class="input" data-gp type="number" min="0" value="${esc(r.price)}" aria-label="سعر التوصيل لـ ${esc(r.name)}" required><small>ج.م</small>
+        <button type="button" class="x" data-grm="${i}" title="حذف" aria-label="حذف ${esc(r.name)}">✕</button></div>`).join("");
+      count();
+    };
+    draw();
+    $("#gRows").onchange = (e) => { if (e.target.matches("[data-go]")) { e.target.closest(".gov").classList.toggle("off", !e.target.checked); read(); count(); } };
+    $("#gRows").onclick = (e) => { const b = e.target.closest("[data-grm]"); if (!b) return; read(); const r = rows[+b.dataset.grm]; if (confirm(`تحذف "${r.name}" خالص؟ لو عايز توقفها مؤقتاً اقفلها بس.`)) { rows.splice(+b.dataset.grm, 1); draw(); } };
+    $$("[data-gall]").forEach((b) => (b.onclick = () => { read(); rows.forEach((r) => (r.on = b.dataset.gall === "1")); draw(); }));
+    $("#gAllBtn").onclick = () => { const v = $("#gAll").value; if (v === "" || +v < 0) return toast("اكتب السعر الأول"); read(); rows.forEach((r) => (r.price = +v)); draw(); };
+    $("#gAdd").onclick = () => {
+      const name = $("#gNew").value.trim(), price = $("#gNewP").value;
+      if (!name || price === "" || +price < 0) return toast("اكتب الاسم والسعر");
+      read(); if (rows.some((r) => normAr(r.name) === normAr(name))) return toast("المحافظة دي موجودة");
+      rows.push({ id: uid("g"), name, price: +price, on: true }); $("#gNew").value = $("#gNewP").value = ""; draw(); toast("اتضافت، دوس حفظ");
+    };
+    ["gNew", "gNewP", "gAll"].forEach((id) => ($("#" + id).onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $(id === "gAll" ? "#gAllBtn" : "#gAdd").click(); } }));
+    $("#gf").onsubmit = async (e) => {
+      e.preventDefault(); read();
+      if (new Set(rows.map((r) => normAr(r.name))).size !== rows.length) return toast("في اسم متكرر");
+      const out = rows.map((r) => ({ ...r, price: Math.max(0, +r.price || 0) }));
+      busy(e.target);
+      if (await run(DB.setAll("govs", out), "أسعار التوصيل اتحفظت ✓")) render();
+    };
+  }
+
   /* ---------- واجهة الموقع ---------- */
   function content() {
     const c = clone(DB.all("content"));
@@ -485,10 +525,8 @@
         </div>
         <p class="hint" style="padding:0;margin:-4px 0 12px">الواتساب بالكود الدولي من غير + ولا أصفار: 2 + رقم الموبايل من غير أول صفر. مثلاً 01201615167 ← 201201615167</p>
         <label class="field"><span>العنوان / المنطقة</span><input name="area" value="${esc(s.area)}"></label>
-        <div class="row2">
-          <label class="field"><span>سعر الشحن (ج.م)</span><input name="shipping" type="number" min="0" value="${esc(s.shipping)}"></label>
-          <label class="field"><span>سعر حفر الحروف (ج.م) — سيبه فاضي عشان يختفي</span><input name="engravePrice" type="number" min="0" value="${esc(s.engravePrice)}"></label>
-        </div>
+        <label class="field"><span>سعر حفر الحروف (ج.م) — سيبه فاضي عشان يختفي</span><input name="engravePrice" type="number" min="0" value="${esc(s.engravePrice)}"></label>
+        <p class="hint" style="padding:0;margin:-4px 0 12px">أسعار التوصيل بقت لكل محافظة لوحدها من تاب "الشحن".</p>
         <div class="row2">
           <label class="field"><span>مدة التنفيذ</span><input name="makingDays" value="${esc(s.makingDays)}" placeholder="7–10 أيام"></label>
           <label class="field"><span>أقصى عدد المبدئي للمنتج الجديد</span><input name="maxQty" type="number" min="1" step="1" value="${esc(s.maxQty)}" required></label>
@@ -517,7 +555,7 @@
       if (wa.length < 11) return toast("رقم الواتساب مش مظبوط");
       const social = $$("#socRows .soc").map((r) => ({ type: $("select", r).value, url: $("input", r).value.trim() })).filter((x) => x.url);
       if (social.some((x) => !/^https?:\/\//.test(x.url))) return toast("روابط السوشيال لازم تبدأ بـ https://");
-      const n = { ...s, whatsapp: wa, phone: f.get("phone").trim(), area: f.get("area").trim(), shipping: +f.get("shipping") || 0,
+      const n = { ...s, whatsapp: wa, phone: f.get("phone").trim(), area: f.get("area").trim(),
         engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), makingDays: f.get("makingDays").trim(), maxQty: +f.get("maxQty") || 5, social };
       busy(e.target);
       if (await run(DB.setAll("settings", n), "الإعدادات اتحفظت ✓")) render();
@@ -547,7 +585,7 @@
     if (await run(DB.setAll(c, rows))) render();
   };
 
-  function render() { if (!DB.isAdmin()) return login(); ({ orders, customers, products, categories, offers, content, options, settings })[view](); }
+  function render() { if (!DB.isAdmin()) return login(); ({ orders, customers, products, categories, offers, shipping, content, options, settings })[view](); }
 
   document.addEventListener("click", async (e) => {
     const g = (s) => e.target.closest(s);
