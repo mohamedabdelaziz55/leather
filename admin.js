@@ -570,6 +570,16 @@
     stitches: { title: "ألوان الخيط", add: "خيط جديد", one: "لون الخيط", ph: "مثلاً: هافان" },
     materials: { title: "أنواع الجلد", add: "نوع جديد", one: "نوع الجلد", ph: "مثلاً: جلد بقري" }
   };
+  /* ألوان جاهزة بالأسامي، عشان محدش يحتاج يعرف الأكواد */
+  const PALETTE = [
+    ["بني", "#6b4226"], ["بني غامق", "#3b2418"], ["بني فاتح", "#8b5a32"], ["بني محروق", "#4a2511"], ["بني محمر", "#7a3420"], ["شوكولاتة", "#4b2e20"], ["قهوة", "#5a3d2b"],
+    ["كونياك", "#9a5b2c"], ["عسلي", "#b5752f"], ["هافان", "#a5673f"], ["جملي", "#b9824f"], ["جملي فاتح", "#c68b54"], ["طبيعي", "#d9b48a"],
+    ["بيج", "#eadcc0"], ["كريمي", "#f3e9d2"], ["أوف وايت", "#f7f4ee"], ["أبيض", "#ffffff"], ["رمادي فاتح", "#c9c7c3"], ["رمادي", "#8a8783"], ["رمادي غامق", "#4a4a4a"], ["أسود", "#1c1a19"],
+    ["أحمر", "#b4302a"], ["أحمر غامق", "#8b1e1e"], ["نبيتي", "#6b1f2a"], ["وردي", "#d98c9a"], ["فوشيا", "#b83268"], ["برتقالي", "#d2691e"], ["طوبي", "#a8482f"], ["خردلي", "#c9982f"], ["أصفر", "#e3b92f"], ["دهبي", "#c9a14a"], ["فضي", "#bfc1c2"],
+    ["زيتي", "#5c5a32"], ["أخضر", "#3f7042"], ["أخضر غامق", "#23412f"], ["تركواز", "#2f8f8b"], ["لبني", "#8fb8d4"], ["أزرق", "#2f5d9b"], ["كحلي", "#22304a"], ["بنفسجي", "#5b3a6e"], ["موف", "#9a7fb0"]
+  ];
+  /* كود اللون: FFFFFF أو #fff ← #ffffff، ولو غلط بيرجع فاضي */
+  const hexOf = (v) => { const m = String(v).trim().replace(/^#/, "").toLowerCase(); return /^[0-9a-f]{6}$/.test(m) ? "#" + m : /^[0-9a-f]{3}$/.test(m) ? "#" + [...m].map((c) => c + c).join("") : ""; };
   const designCats = () => DB.all("categories").filter((c) => c.custom !== false);
   function options() {
     const cats = designCats();
@@ -589,7 +599,11 @@
     openSheet(`<div class="head"><h2>${id === "new" ? o.add : "تعديل " + o.one}</h2><button class="x" data-close>✕</button></div>
       <div class="scroll"><form class="form" id="of">
         <label class="field"><span>الاسم *</span><input name="name" value="${esc(orig.name)}" required placeholder="${o.ph}"></label>
-        ${k !== "materials" && orig.hex ? `<label class="field"><span>اللون</span><input name="hex" type="color" value="${esc(orig.hex)}" style="padding:4px;max-width:120px"></label>` : ""}
+        ${k !== "materials" && orig.hex ? `<div class="field"><span>اختار اللون: <b id="palName"></b></span>
+          <div class="pal" id="pal">${PALETTE.map(([n, h]) => `<button type="button" data-hex="${h}" data-name="${n}" title="${n}" aria-label="${n}" style="background:${h}"></button>`).join("")}</div>
+          <div class="palx"><i id="palNow"></i>
+            <label><small>كود اللون</small><input id="hexIn" dir="ltr" maxlength="7" value="${esc(orig.hex.toUpperCase())}" placeholder="#FFFFFF" autocomplete="off" spellcheck="false"></label>
+            <label><small>درجة تانية</small><input id="hexPick" type="color" value="${esc(orig.hex)}"></label></div></div>` : ""}
         ${k === "materials" ? `<label class="field"><span>زيادة على سعر المنتج (ج.م)</span><input name="add" type="number" min="0" value="${+orig.add || 0}"></label>` : ""}
         <div class="field"><span>يظهر في تفصيل</span><div class="ocats">
           ${cats.map((c) => `<label><input type="checkbox" name="cat" value="${c.id}" ${(orig.not || []).includes(c.id) ? "" : "checked"}> ${esc(c.name)}</label>`).join("") || "<small>مفيش أقسام بتتفصّل.</small>"}</div></div>
@@ -597,12 +611,24 @@
         <button class="btn block">حفظ</button>
         ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del-opt="${k}" data-id="${orig.id}">حذف</button>` : ""}
       </form></div>`);
+    if ($("#pal")) {
+      const name = $("#of [name=name]"), code = $("#hexIn"), pick = $("#hexPick");
+      const show = (h) => { $("#palNow").style.background = h; pick.value = h; code.classList.remove("bad"); $$("#pal button").forEach((b) => b.classList.toggle("on", b.dataset.hex === h)); $("#palName").textContent = PALETTE.find(([, x]) => x === h)?.[0] || ""; };
+      show(hexOf(orig.hex) || "#7a4a2a");
+      $("#pal").onclick = (e) => {
+        const b = e.target.closest("button"); if (!b) return;
+        code.value = b.dataset.hex.toUpperCase(); show(b.dataset.hex);
+        if (!name.value.trim() || PALETTE.some(([n]) => n === name.value.trim()) && id === "new") name.value = b.dataset.name;
+      };
+      code.oninput = () => { const h = hexOf(code.value); h ? show(h) : code.classList.add("bad"); };
+      pick.oninput = () => { code.value = pick.value.toUpperCase(); show(pick.value); };
+    }
     $("#of").onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target), pick = f.getAll("cat");
       if (cats.length && !pick.length) return toast("اختار قسم واحد على الأقل، أو اقفل زرار متاح");
       const ids = cats.map((c) => c.id);
       const row = { ...orig, name: f.get("name").trim(), on: !!f.get("on"), not: [...(orig.not || []).filter((x) => !ids.includes(x)), ...ids.filter((x) => !pick.includes(x))] };
-      if (f.has("hex")) row.hex = f.get("hex");
+      if ($("#hexIn")) { row.hex = hexOf($("#hexIn").value); if (!row.hex) return toast("كود اللون مش مظبوط. لازم 6 خانات زي FFFFFF"); }
       if (f.has("add")) row.add = +f.get("add") || 0;
       const rows = DB.all(k);
       busy(e.target);
