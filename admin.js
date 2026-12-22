@@ -270,7 +270,7 @@
       ${list.length ? list.map((p) => { const im = pImgs(p)[0]; return `<div class="rowi ${p.on === false ? "dim" : ""}">
         ${im ? `<img class="th" src="${esc(imgUrl(im, 160))}" alt="" onerror="this.style.visibility='hidden'">` : `<div class="th noth">${esc(p.name.slice(0, 2))}</div>`}
         <div class="grow"><b>${esc(p.name)} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
-          <small>${esc(catName(p.cat))} • ${fmt(p.price)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.join("، ")) : ""}</small></div>
+          <small>${esc(catName(p.cat))} • ${fmt(p.price)} • أقصى عدد ${maxQtyOf(p)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.join("، ")) : ""}</small></div>
         ${pCat !== "all" ? updown("data-pmove", p.id) : ""}
         ${sw("data-toggle-product", p.id, p.on !== false)}
         <button class="btn sm ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("") : `<div class="empty-s">مفيش منتجات هنا.</div>`}
@@ -288,6 +288,7 @@
           <label class="field"><span>القسم</span><select name="cat">${cats.map((c) => `<option value="${c.id}" ${c.id === orig.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
           <label class="field"><span>السعر (ج.م) *</span><input name="price" type="number" min="0" value="${orig.price}" required></label>
         </div>
+        <label class="field"><span>أقصى عدد يتضاف للسلة من المنتج ده *</span><input name="max" type="number" min="1" step="1" value="${maxQtyOf(orig)}" required></label>
         <label class="field"><span>الوصف</span><textarea name="desc" rows="4">${esc(orig.desc)}</textarea></label>
         <div class="field"><span>الصور <small>(أول صورة هي الأساسية)</small></span>
           <div class="pimgs" id="pimgs"></div>
@@ -313,6 +314,7 @@
       const f = new FormData(e.target);
       const sizes = String(f.get("sizes")).split(/[,،]+/).map((s) => s.trim()).filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
       const row = { ...orig, name: f.get("name").trim(), cat: f.get("cat"), price: +f.get("price"), desc: f.get("desc").trim(), imgs: [...imgs], sizes: sizes.length ? sizes : null, best: !!f.get("best"), on: !!f.get("on") };
+      delete row.max; if (+f.get("max") > 0) row.max = +f.get("max");
       delete row.img; delete row.shape; if (f.get("shape")) row.shape = f.get("shape");
       const removed = pImgs(orig).filter((u) => !imgs.includes(u));
       busy(e.target);
@@ -487,7 +489,10 @@
           <label class="field"><span>سعر الشحن (ج.م)</span><input name="shipping" type="number" min="0" value="${esc(s.shipping)}"></label>
           <label class="field"><span>سعر حفر الحروف (ج.م) — سيبه فاضي عشان يختفي</span><input name="engravePrice" type="number" min="0" value="${esc(s.engravePrice)}"></label>
         </div>
-        <label class="field"><span>مدة التنفيذ</span><input name="makingDays" value="${esc(s.makingDays)}" placeholder="7–10 أيام"></label>
+        <div class="row2">
+          <label class="field"><span>مدة التنفيذ</span><input name="makingDays" value="${esc(s.makingDays)}" placeholder="7–10 أيام"></label>
+          <label class="field"><span>أقصى عدد المبدئي للمنتج الجديد</span><input name="maxQty" type="number" min="1" step="1" value="${esc(s.maxQty)}" required></label>
+        </div>
         <div class="cblock"><h3>صفحات السوشيال ميديا (بتظهر في الفوتر)</h3><div id="socRows">
           ${[...soc, {}].map((x, i) => socRow(x, i, types)).join("")}</div>
           <button type="button" class="btn sm ghost" id="addSoc">+ صفحة كمان</button></div>
@@ -513,7 +518,7 @@
       const social = $$("#socRows .soc").map((r) => ({ type: $("select", r).value, url: $("input", r).value.trim() })).filter((x) => x.url);
       if (social.some((x) => !/^https?:\/\//.test(x.url))) return toast("روابط السوشيال لازم تبدأ بـ https://");
       const n = { ...s, whatsapp: wa, phone: f.get("phone").trim(), area: f.get("area").trim(), shipping: +f.get("shipping") || 0,
-        engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), makingDays: f.get("makingDays").trim(), social };
+        engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), makingDays: f.get("makingDays").trim(), maxQty: +f.get("maxQty") || 5, social };
       busy(e.target);
       if (await run(DB.setAll("settings", n), "الإعدادات اتحفظت ✓")) render();
     };

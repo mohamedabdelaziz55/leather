@@ -10,6 +10,7 @@
   const I = {
     bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
     track: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg>',
     menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
     arr: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
     pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg>',
@@ -36,6 +37,7 @@
       <a href="./" class="brand" aria-label="Mofed Store — الرئيسية"><img src="assets/logo-sm.jpg" alt="" width="52" height="52"><span><b>MOFED STORE</b><small>Hand Made Leather</small></span></a>
       <nav class="menu" id="menu" aria-label="الأقسام"></nav>
       <div class="nav-actions">
+        <button class="icon-btn" id="searchBtn" aria-label="بحث" title="بحث">${I.search}</button>
         <button class="icon-btn" id="trackBtn" aria-label="تتبع طلبك" title="تتبع طلبك">${I.track}</button>
         <button class="icon-btn" id="cartBtn" aria-label="السلة" title="السلة">${I.bag}<span class="dot" id="cartCount" hidden>0</span></button>
       </div></div>`;
@@ -86,7 +88,7 @@
     const wa = S.whatsapp ? `https://wa.me/${S.whatsapp}` : "";
     $("#foot").innerHTML = `<div class="wrap"><div class="foot-grid">
         <div><a href="./" class="brand"><img src="assets/logo-sm.jpg" alt="Mofed Store" width="74" height="74" loading="lazy"><span><b>MOFED STORE</b><small>Hand Made Leather</small></span></a>
-          <p>${esc(C.footer)}</p></div>
+          <p>${nl2br(C.footer)}</p></div>
         <div><h4>الأقسام</h4><ul>${CATS.map((c) => `<li><a href="${catUrl(c.id)}">${esc(c.name)}</a></li>`).join("")}</ul></div>
         <div><h4>تواصل معانا</h4><ul>
           ${wa ? `<li><a href="${wa}" target="_blank" rel="noopener">واتساب: <span class="ltr">+${esc(S.whatsapp)}</span></a></li>` : ""}
@@ -179,7 +181,7 @@
         </div></div></section>` : ""}
 
       ${cu.title ? `<section class="sec"><div class="wrap"><div class="custom reveal">${cu.img ? `<img src="${esc(imgUrl(cu.img, 1400))}" alt="" loading="lazy">` : ""}
-        <div class="custom-in"><span class="mono">M · S</span><h2>${esc(cu.title)}</h2>${cu.text ? `<p>${esc(cu.text)}</p>` : ""}${cu.btn ? `<a class="btn gold" href="custom.html">${esc(cu.btn)}</a>` : ""}</div></div></div></section>` : ""}`;
+        <div class="custom-in"><span class="mono">M · S</span><h2>${esc(cu.title)}</h2>${cu.text ? `<p>${nl2br(cu.text)}</p>` : ""}${cu.btn ? `<a class="btn gold" href="custom.html">${esc(cu.btn)}</a>` : ""}</div></div></div></section>` : ""}`;
   }
 
   /* =========================================================
@@ -325,6 +327,8 @@
     const unit = unitOf({ pid: p.id, material: cz.material, initials: cz.initials });
     $("#pPrice").innerHTML = `${fmt(unit)}${o ? `<span class="was">${fmt(full)}</span><span class="off">-${o.percent}%</span>` : ""}`;
     $("#sumLine").textContent = optsText(cz);
+    const left = Math.max(0, maxQtyOf(p) - inCart(p.id));
+    cz.qty = Math.max(1, Math.min(cz.qty, left));
     $("#pQty").textContent = cz.qty;
     $("#pAdd").textContent = `أضف للسلة • ${fmt(unit * cz.qty)}`;
   }
@@ -335,6 +339,7 @@
   }
   function czAdd() {
     if (cz.p.sizes && !cz.size) { toast("اختار المقاس الأول"); $(".opts.size")?.scrollIntoView({ block: "center", behavior: "smooth" }); return false; }
+    if (inCart(cz.p.id) + cz.qty > maxQtyOf(cz.p)) { limitToast(cz.p); return false; }
     const item = { pid: cz.p.id, leather: cz.leather, material: cz.material, stitch: cz.stitch, sole: catShape(cz.p) === "shoe" ? cz.sole : null, size: cz.size, initials: cz.initials, note: (cz.note || "").trim(), ref: cz.ref, qty: cz.qty };
     item.key = JSON.stringify({ ...item, qty: 0 });
     const ex = cart.find((i) => i.key === item.key);
@@ -363,9 +368,18 @@
   /* =========================================================
      السلة
      ========================================================= */
+  /* الحد الأقصى بيتحسب على المنتج كله، حتى لو متضاف بأكتر من لون أو مقاس */
+  const inCart = (pid) => cart.reduce((a, i) => a + (i.pid === pid ? i.qty : 0), 0);
+  const limitToast = (p) => toast(`أقصى كمية من "${p.name}" هي ${maxQtyOf(p)}. لكمية أكبر كلمنا واتساب`);
   const subtotal = () => cart.reduce((a, i) => a + unitOf(i) * i.qty, 0);
   function saveCart() {
-    cart = cart.filter((i) => i.qty > 0 && byId(i.pid));
+    const used = {};
+    cart = cart.filter((i) => {
+      const p = byId(i.pid); if (!p) return false;
+      i.qty = Math.min(Math.floor(+i.qty) || 0, maxQtyOf(p) - (used[i.pid] || 0));
+      used[i.pid] = (used[i.pid] || 0) + Math.max(0, i.qty);
+      return i.qty > 0;
+    });
     try { localStorage.setItem("mofed_cart", JSON.stringify(cart)); } catch {}
     const n = cart.reduce((a, i) => a + i.qty, 0);
     $("#cartCount").hidden = !n; $("#cartCount").textContent = n;
@@ -384,13 +398,13 @@
         ${cart.map((i, idx) => { const p = byId(i.pid);
           return `<div class="ci"><a class="thumb" href="${pUrl(p.id)}">${thumb(p)}</a>
             <div class="ci-info"><b>${esc(p.name)}</b><small>${esc(optsText(i))}</small>${i.note ? `<small>📝 ${esc(i.note)}</small>` : ""}${i.ref ? `<small>📎 فيه صورة تصميم</small>` : ""}<span class="price">${fmt(unitOf(i) * i.qty)}</span></div>
-            <div class="qty"><button data-ci="${idx}" data-d="1" aria-label="زوّد">+</button><span>${i.qty}</span><button data-ci="${idx}" data-d="-1" aria-label="قلّل">${i.qty === 1 ? "🗑" : "−"}</button></div></div>`; }).join("")}
+            <div class="qty"><button data-ci="${idx}" data-d="1" aria-label="زوّد" class="${inCart(p.id) >= maxQtyOf(p) ? "max" : ""}">+</button><span>${i.qty}</span><button data-ci="${idx}" data-d="-1" aria-label="قلّل">${i.qty === 1 ? "🗑" : "−"}</button></div></div>`; }).join("")}
         <div class="form"><h4>بيانات الشحن</h4>
           <div class="row2">
             <label class="field" data-req><span>الاسم *</span><input id="fName" value="${esc(cust.name)}" autocomplete="name"></label>
             <label class="field" data-req="phone"><span>الموبايل *</span><input id="fPhone" type="tel" dir="ltr" value="${esc(cust.phone)}" autocomplete="tel"></label>
           </div>
-          <label class="field" data-req><span>المحافظة *</span><input id="fCity" value="${esc(cust.city)}" placeholder="القاهرة، الجيزة، إسكندرية…"></label>
+          <label class="field" data-req><span>المحافظة *</span><select id="fCity" autocomplete="address-level1"><option value="">اختار المحافظة</option>${GOVS.map((g) => `<option ${normAr(g) === normAr(cust.city) ? "selected" : ""}>${g}</option>`).join("")}</select></label>
           <label class="field" data-req><span>العنوان بالتفصيل *</span><textarea id="fAddr">${esc(cust.addr)}</textarea></label>
           <label class="field"><span>طريقة الدفع</span><select id="fPay"><option>كاش عند الاستلام</option><option>فودافون كاش</option><option>إنستاباي</option></select></label>
         </div>
@@ -405,9 +419,9 @@
     try { localStorage.setItem("mofed_cust", JSON.stringify(cust)); } catch {}
   }
   function send() {
-    readCust();
+    readCust(); saveCart();
     let ok = true;
-    $$("#sheet .field[data-req]").forEach((f) => { const v = $("input,textarea", f).value.trim(); const bad = f.dataset.req === "phone" ? v.replace(/\D/g, "").length < 10 : !v; f.classList.toggle("err", bad); if (bad) ok = false; });
+    $$("#sheet .field[data-req]").forEach((f) => { const v = $("input,textarea,select", f).value.trim(); const bad = f.dataset.req === "phone" ? v.replace(/\D/g, "").length < 10 : !v; f.classList.toggle("err", bad); if (bad) ok = false; });
     if (!ok) return toast("كمّل البيانات المطلوبة");
     const pay = $("#fPay").value, sub = subtotal(), ship = +S.shipping || 0;
     const order = {
@@ -425,6 +439,26 @@
     window.open(url, "_blank"); // لازم يفتح جوه الضغطة نفسها وإلا المتصفح يمنعه
     openTrack(order.id, order);
     DB.addOrder(order).catch((e) => { console.error(e); toast("الطلب وصل على الواتساب، بس التتبع مش متاح دلوقتي"); });
+  }
+
+  /* ---------- البحث ---------- */
+  let lastQ = "";
+  function findProducts(q) {
+    const words = normAr(q).split(/\s+/).filter(Boolean);
+    const score = (p) => { const n = normAr(p.name), all = `${n} ${normAr(catOf(p.cat)?.name)} ${normAr(p.desc)}`; return !words.every((w) => all.includes(w)) ? 0 : words.every((w) => n.includes(w)) ? 2 : 1; };
+    return P.map((p) => [score(p), p]).filter(([s]) => s).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
+  }
+  function openSearch() {
+    const sh = $("#sheet"); sh.className = "sheet";
+    sh.innerHTML = `<div class="head search-h">${I.search}<input id="sQ" type="search" value="${esc(lastQ)}" placeholder="دوّر على شنطة، محفظة، ميدالية…" autocomplete="off" enterkeyhint="search" aria-label="بحث في المنتجات"><button class="x" data-close aria-label="قفل">✕</button></div><div class="scroll" id="sRes" aria-live="polite"></div>`;
+    const row = (p) => { const o = activeOffer(p, OFFERS); return `<a class="ci sr" href="${pUrl(p.id)}"><span class="thumb">${thumb(p)}</span><div class="ci-info"><b>${esc(p.name)}</b><small>${esc(catOf(p.cat)?.name)}</small><span class="price">${fmt(salePrice(p.price, o))}${o ? `<span class="was">${fmt(p.price)}</span>` : ""}</span></div></a>`; };
+    const draw = () => {
+      lastQ = $("#sQ").value;
+      const q = lastQ.trim(), r = q ? findProducts(q) : [];
+      const cats = `<div class="s-cats">${CATS.map((c) => `<a class="chip" href="${catUrl(c.id)}">${esc(c.name)}</a>`).join("")}</div>`;
+      $("#sRes").innerHTML = !q ? `<p class="s-note">أو ادخل على قسم:</p>${cats}` : r.length ? `<p class="s-note">${r.length} نتيجة</p>${r.map(row).join("")}` : `<div class="empty"><h3>مفيش نتايج لـ "${esc(q)}"</h3><p>جرّب كلمة تانية أو ادخل على قسم</p></div>${cats}`;
+    };
+    $("#sQ").oninput = draw; draw(); openSheet(); $("#sQ").focus({ preventScroll: true });
   }
 
   /* ---------- التتبع ---------- */
@@ -471,11 +505,12 @@
     if (g("[data-track]")) { e.preventDefault(); return openTrack(); }
     if (cz && g("[data-set]")) { const b = g("[data-set]"); cz[b.dataset.set] = b.dataset.v; if (b.dataset.set !== "size" && hasDesign(cz.p)) cz.view = "design"; return czUpdate(); }
     if (cz && g("[data-view]")) { const v = g("[data-view]").dataset.view; cz.view = v === "design" ? v : +v; return czUpdate(); }
-    if (cz && g("[data-cq]")) { cz.qty = Math.max(1, cz.qty + +g("[data-cq]").dataset.cq); return czUpdate(); }
+    if (cz && g("[data-cq]")) { const n = cz.qty + +g("[data-cq]").dataset.cq; if (inCart(cz.p.id) + n > maxQtyOf(cz.p)) return limitToast(cz.p); cz.qty = Math.max(1, n); return czUpdate(); }
     if (g("#pAdd")) { if (czAdd()) { toast("اتضاف للسلة ✓"); openCart(); } return; }
-    if (g("[data-ci]")) { readCust(); const b = g("[data-ci]"); cart[+b.dataset.ci].qty += +b.dataset.d; saveCart(); return openCart(); }
+    if (g("[data-ci]")) { readCust(); const b = g("[data-ci]"), it = cart[+b.dataset.ci], p = byId(it.pid); if (+b.dataset.d > 0 && inCart(it.pid) >= maxQtyOf(p)) return limitToast(p); it.qty += +b.dataset.d; saveCart(); if (cz) czUpdate(); return openCart(); }
     if (g("#cartBtn")) return openCart();
     if (g("#trackBtn")) return openTrack();
+    if (g("#searchBtn")) return openSearch();
     if (g("#sendBtn")) return send();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeSheet(); closeDrawer(); $("#overlay").classList.remove("show"); document.body.classList.remove("lock"); } });

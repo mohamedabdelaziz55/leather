@@ -20,6 +20,7 @@ const SEED = {
     shipping: 75,
     engravePrice: 150,
     makingDays: "7–10 أيام",
+    maxQty: 5, // أقصى كمية من المنتج الواحد في الطلب (لو المنتج مالوش حد خاص بيه)
     social: [
       { type: "facebook", url: "https://www.facebook.com/profile.php?id=100045248484262" },
       { type: "instagram", url: "https://www.instagram.com/mofed_store" },
@@ -66,11 +67,11 @@ const SEED = {
     },
     custom: {
       title: "اسمك محفور على الجلد",
-      text: "ضيف حروف اسمك أو اسم حد بتحبه على أي قطعة، وخليها هدية مالهاش زي.",
+      text: "اختار كل تفصيلة... واحنا ننفذ\nتفصيل يدوي... يحمل بصمتك",
       img: PH("cardholder-watch.jpg"),
-      btn: "اختار قطعتك"
+      btn: "ابدأ تفصيل قطعتك"
     },
-    footer: "شغل جلد طبيعي يدوي من إسكندرية. كل قطعة بتتعمل مخصوص ليك."
+    footer: "جلد طبيعي،\nصُنع يدوياً... على ذوقك الخاص"
   },
   categories: [
     { id: "bags", name: "شنط", desc: "شنط يد وكتف وضهر من جلد طبيعي.", img: PH("bag-tote.jpg"), shape: "bag", on: true },
@@ -142,7 +143,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /* تحديث كلام وصور الواجهة (ديسمبر 2026): أي جزء لسه على القيمة المبدئية القديمة بياخد الجديدة،
    وأي حاجة اتعدّلت من لوحة التحكم بتفضل زي ما هي. بعد أول حفظ من الداشبورد مابيشتغلش تاني (v). */
-const CONTENT_V = 2;
+const CONTENT_V = 3;
 const OLD_CONTENT = {
   hero: {
     eyebrow: "Hand Made Leather • إسكندرية",
@@ -161,11 +162,18 @@ const OLD_CONTENT = {
 function upgradeContent(c) {
   if (!c || (c.v || 0) >= CONTENT_V) return c;
   const n = clone(c), now = SEED.content;
+  if (n.footer === "شغل جلد طبيعي يدوي من إسكندرية. كل قطعة بتتعمل مخصوص ليك.") n.footer = now.footer;
+  if (n.custom?.text === "ضيف حروف اسمك أو اسم حد بتحبه على أي قطعة، وخليها هدية مالهاش زي.") n.custom.text = now.custom.text;
+  if (n.custom?.btn === "اختار قطعتك") n.custom.btn = now.custom.btn;
+  n.v ??= 0;
+  if (n.v < 2) upgradeV2(n, now);
+  n.v = CONTENT_V;
+  return n;
+}
+function upgradeV2(n, now) {
   for (const sec of ["hero", "story"]) for (const k in OLD_CONTENT[sec]) if (n[sec]?.[k] === OLD_CONTENT[sec][k]) n[sec][k] = now[sec][k];
   if (n.story && n.story.img3 == null && n.story.img === now.story.img) n.story.img3 = now.story.img3;
   if ((n.steps || []).map((s) => s.title).join("|") === OLD_CONTENT.steps) n.steps = clone(now.steps);
-  n.v = CONTENT_V;
-  return n;
 }
 const FB = "https://www.gstatic.com/firebasejs/13.5.1/";
 
@@ -316,6 +324,10 @@ window.DB = {
 window.fmt = (n) => Number(n).toLocaleString("en-US") + " " + SHOP.currency;
 window.uid = (p) => p + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
 window.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+window.GOVS = ["القاهرة", "الجيزة", "الإسكندرية", "القليوبية", "الشرقية", "الدقهلية", "الغربية", "المنوفية", "البحيرة", "كفر الشيخ", "دمياط", "بورسعيد", "الإسماعيلية", "السويس", "شمال سيناء", "جنوب سيناء", "الفيوم", "بني سويف", "المنيا", "أسيوط", "سوهاج", "قنا", "الأقصر", "أسوان", "البحر الأحمر", "الوادي الجديد", "مطروح"];
+window.maxQtyOf = (p) => Math.floor(+p?.max) > 0 ? Math.floor(+p.max) : Math.floor(+SHOP.maxQty) > 0 ? Math.floor(+SHOP.maxQty) : 5;
+/* توحيد الحروف العربي عشان البحث: أ/إ/آ=ا، ة=ه، ى=ي، ومن غير تشكيل */
+window.normAr = (s) => String(s ?? "").toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").trim();
 window.nl2br = (s) => esc(s).replace(/\n/g, "<br>");
 window.pImgs = (p) => (p.imgs && p.imgs.length ? p.imgs : p.img ? [p.img] : []);
 /* صور Cloudinary: نطلب مقاس مناسب بدل الصورة الأصلية التقيلة */

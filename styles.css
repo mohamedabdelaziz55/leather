@@ -65,7 +65,7 @@ button { cursor: pointer; background: none; border: 0; }
 .brand b { font-family: var(--en); font-weight: 700; font-size: 23px; letter-spacing: 2.5px; color: var(--espresso); direction: ltr; }
 .brand small { font-family: var(--en); font-style: italic; font-size: 13.5px; color: var(--cognac); direction: ltr; text-align: end; }
 .menu { display: flex; gap: 4px; margin-inline-start: 18px; flex: 1; }
-.menu a { text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--leather); }
+.menu a { text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--leather);  white-space: nowrap; }
 .menu a:hover, .menu a.on { color: var(--ink); background: #2e1c120a; }
 .menu a.hot { color: var(--red); }
 .nav-actions { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
@@ -365,7 +365,18 @@ textarea.input, .field textarea { min-height: 76px; resize: vertical; }
 .form h4 { font-family: var(--h); font-size: 21px; margin-bottom: 10px; }
 .field { display: block; margin-bottom: 12px; }
 .field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; color: var(--leather); }
-.field.err input, .field.err textarea { border-color: var(--red); background: #fdf3f1; }
+.qty button.max { opacity: .35; }
+.search-h svg { width: 22px; height: 22px; flex: 0 0 auto; color: var(--cognac); }
+.search-h input { flex: 1; min-width: 0; height: 46px; border: 0; background: none; font-size: 17px; outline: none; }
+.search-h input::-webkit-search-cancel-button { display: none; }
+.s-note { padding: 16px 20px 6px; color: var(--muted); font-size: 14px; }
+.s-cats { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 20px 20px; }
+.sr { text-decoration: none; }
+.sr:hover { background: #2e1c120a; }
+@media (max-width: 1120px) { .menu { display: none; } .burger { display: grid; } }
+/* على الموبايل المساحة ضيقة: التتبع موجود جوه القايمة */
+@media (max-width: 480px) { #trackBtn { display: none; } }
+.field.err input, .field.err select, .field.err textarea { border-color: var(--red); background: #fdf3f1; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 420px) { .row2 { grid-template-columns: 1fr; } }
 .sum { padding: 6px 20px 16px; font-size: 15px; }
