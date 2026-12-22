@@ -55,7 +55,7 @@
     P = DB.all("products").filter((p) => p.on !== false);
     CATS = DB.all("categories").filter((c) => c.on !== false);
     P = P.filter((p) => CATS.some((c) => c.id === p.cat));
-    COLORS = DB.all("colors").filter((c) => c.on); STITCH = DB.all("stitches"); SOLES = DB.all("soles"); MATS = DB.all("materials"); OFFERS = DB.all("offers");
+    COLORS = DB.all("colors"); STITCH = DB.all("stitches"); SOLES = DB.all("soles"); MATS = DB.all("materials"); OFFERS = DB.all("offers");
   };
   load();
   let cart = (() => { try { return JSON.parse(localStorage.getItem("mofed_cart")) || []; } catch { return []; } })();
@@ -63,9 +63,24 @@
 
   const byId = (id) => P.find((p) => p.id === id);
   const catOf = (id) => CATS.find((c) => c.id === id);
-  const col = (id) => COLORS.find((c) => c.id === id) || DB.all("colors").find((c) => c.id === id) || COLORS[0];
+  const col = (id) => COLORS.find((c) => c.id === id);
+  const avail = (list, p) => list.filter((x) => optIn(x, p.cat));
   const mat = (id) => MATS.find((m) => m.id === id);
-  const stitch = (id) => STITCH.find((s) => s.id === id) || STITCH[0];
+  const stitch = (id) => STITCH.find((s) => s.id === id);
+  /* اختيار في السلة اتقفل أو اتمسح بعد ما الزبون ضافه */
+  const goneOpt = (i) => {
+    const p = byId(i.pid); if (!p || !hasDesign(p)) return "";
+    for (const [k, list, n] of [["leather", COLORS, "لون الجلد"], ["material", MATS, "نوع الجلد"], ["stitch", STITCH, "لون الخيط"]]) {
+      if (!i[k]) continue;
+      const x = list.find((o) => o.id === i[k]);
+      if (!x || !optIn(x, p.cat)) return x ? `${n} "${x.name}"` : n;
+    }
+    return "";
+  };
+  /* حروف الحفر: عربي أو إنجليزي حسب الإعدادات */
+  const engMax = () => Math.min(30, Math.max(1, +S.engraveMax || 15));
+  const engClean = (v) => String(v || "").replace({ ar: /[^\u0621-\u064A ]/g, en: /[^a-z ]/gi }[S.engraveLang] || /[^a-z\u0621-\u064A ]/gi, "").replace(/ +/g, " ").trimStart().slice(0, engMax());
+  const isAr = (v) => /[\u0621-\u064A]/.test(v || "");
   const liveOffers = () => OFFERS.filter((o) => o.on && o.ends > Date.now());
   const onSale = () => P.filter((p) => activeOffer(p, OFFERS));
   const maxPct = () => Math.max(0, ...liveOffers().map((o) => o.percent));
@@ -124,7 +139,7 @@
         ${im[0] ? `<img src="${esc(imgUrl(im[0], 600))}" alt="${esc(p.name)}" loading="lazy">${im[1] ? `<img src="${esc(imgUrl(im[1], 600))}" alt="" loading="lazy">` : ""}` : noImg(p.name)}</div>
       <div class="card-b"><span class="cat-name">${esc(catOf(p.cat)?.name)}</span><h3>${esc(p.name)}</h3>
         <span class="price">${fmt(price)}${o ? `<span class="was">${fmt(p.price)}</span>` : ""}</span>
-        ${hasDesign(p) ? `<div class="swatches-mini" aria-hidden="true">${COLORS.slice(0, 6).map((c) => `<i style="background:${c.hex}"></i>`).join("")}</div>` : ""}</div></a>`;
+        ${hasDesign(p) ? `<div class="swatches-mini" aria-hidden="true">${avail(COLORS, p).slice(0, 6).map((c) => `<i style="background:${c.hex}"></i>`).join("")}</div>` : ""}</div></a>`;
   }
 
   /* ---------- العدّاد التنازلي ---------- */
@@ -270,16 +285,17 @@
     if (!p) { $("#main").innerHTML = `<div class="empty wrap"><h3>المنتج ده مش متاح</h3><p><a class="link" href="./">ارجع للرئيسية</a></p></div>`; return setMeta("المنتج مش متاح"); }
     const keep = cz && cz.p.id === p.id ? cz : null;
     const im = pImgs(p);
-    cz = keep || { p, leather: COLORS[0]?.id, material: MATS[0]?.id, stitch: "cream", sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
+    const colors = avail(COLORS, p), mats = avail(MATS, p), threads = avail(STITCH, p);
+    cz = keep || { p, leather: colors[0]?.id, material: (mats.find((m) => !m.add) || mats[0])?.id, stitch: (threads.find((s) => s.id === "cream") || threads[0])?.id, sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
     cz.p = p;
     if (!hasDesign(p)) Object.assign(cz, READY, { view: cz.view === "design" ? 0 : cz.view });
     /* لينك تصميم جاي من طلب: افتح الصفحة بنفس الاختيارات */
     if (!keep && !hasDesign(p)) cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
     else if (!keep && DESIGN_KEYS.some((k) => Q.has(k))) {
-      const has = { leather: DB.all("colors"), material: MATS, stitch: STITCH, sole: SOLES };
+      const has = { leather: COLORS, material: MATS, stitch: STITCH, sole: SOLES };
       Object.entries(has).forEach(([k, list]) => { if (list.some((x) => x.id === Q.get(k))) cz[k] = Q.get(k); });
       cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
-      cz.initials = (Q.get("initials") || "").replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase();
+      cz.initials = (Q.get("initials") || "").slice(0, 30);
       cz.view = "design";
     }
     const c = catOf(p.cat), shape = catShape(p), design = hasDesign(p);
@@ -301,18 +317,18 @@
           ${o ? `<div class="p-cd"><span>${esc(o.title)} — العرض بيخلص بعد</span><div class="cd" data-ends="${o.ends}">${cdHTML(o.ends - Date.now())}</div></div>` : ""}
           ${p.desc ? `<p class="desc">${nl2br(p.desc)}</p>` : ""}
 
-          ${design && COLORS.length ? `<div class="grp"><h4>لون الجلد <small id="lblLeather"></small></h4>
-            <div class="sw">${COLORS.map((x) => `<button data-set="leather" data-v="${x.id}" style="background:${x.hex}" title="${esc(x.name)}" aria-label="${esc(x.name)}"></button>`).join("")}</div></div>` : ""}
-          ${design && MATS.length > 1 ? `<div class="grp"><h4>الخامة</h4>
-            <div class="opts">${MATS.map((m) => `<button data-set="material" data-v="${m.id}">${esc(m.name)}${m.add ? `<em>+${m.add}</em>` : ""}</button>`).join("")}</div></div>` : ""}
-          ${design && STITCH.length ? `<div class="grp"><h4>لون الخيط <small id="lblStitch"></small></h4>
-            <div class="sw">${STITCH.map((s) => `<button data-set="stitch" data-v="${s.id}" ${s.hex ? `style="background:${s.hex}"` : `class="match"`} title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
+          ${design && colors.length ? `<div class="grp"><h4>لون الجلد <small id="lblLeather"></small></h4>
+            <div class="sw">${colors.map((x) => `<button data-set="leather" data-v="${x.id}" style="background:${x.hex}" title="${esc(x.name)}" aria-label="${esc(x.name)}"></button>`).join("")}</div></div>` : ""}
+          ${design && (mats.length > 1 || mats[0]?.add) ? `<div class="grp"><h4>نوع الجلد</h4>
+            <div class="opts">${mats.map((m) => `<button data-set="material" data-v="${m.id}">${esc(m.name)}${m.add ? `<em>+${m.add}</em>` : ""}</button>`).join("")}</div></div>` : ""}
+          ${design && threads.length ? `<div class="grp"><h4>لون الخيط <small id="lblStitch"></small></h4>
+            <div class="sw">${threads.map((s) => `<button data-set="stitch" data-v="${s.id}" ${s.hex ? `style="background:${s.hex}"` : `class="match"`} title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
           ${design && shape === "shoe" && SOLES.length ? `<div class="grp"><h4>لون النعل <small id="lblSole"></small></h4>
             <div class="sw">${SOLES.map((s) => `<button data-set="sole" data-v="${s.id}" style="background:${s.hex}" title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
           ${p.sizes ? `<div class="grp"><h4>المقاس <small>مطلوب</small></h4>
             <div class="opts size">${p.sizes.map((s) => `<button data-set="size" data-v="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` : ""}
-          ${design && S.engravePrice !== "" && S.engravePrice != null ? `<div class="grp"><h4>حفر حروف اسمك <small>+${fmt(S.engravePrice)} • اختياري</small></h4>
-            <input class="input" id="pIni" maxlength="3" placeholder="M S" dir="ltr" autocomplete="off" value="${esc(cz.initials)}" aria-label="الحروف"></div>` : ""}
+          ${design && S.engravePrice !== "" && S.engravePrice != null ? `<div class="grp"><h4>حفر اسمك أو حروفه <small>+${fmt(S.engravePrice)} • اختياري</small></h4>
+            <input class="input" id="pIni" maxlength="${engMax()}" placeholder="${S.engraveLang === "ar" ? "محمد" : S.engraveLang === "en" ? "M S" : "محمد أو M S"}" dir="auto" autocomplete="off" value="${esc(cz.initials)}" aria-label="الحروف"><small class="ini-hint">${{ ar: "عربي", en: "إنجليزي" }[S.engraveLang] || "عربي أو إنجليزي"}، لحد ${engMax()} ${engMax() > 10 ? "حرف" : "حروف"}</small></div>` : ""}
           <div class="grp"><h4>${design ? "عندك فكرة أو تصميم؟" : "ملاحظات"} <small>اختياري</small></h4>
             ${design ? `<label class="upload" id="pUpLbl"><input type="file" id="pUp" accept="image/*" hidden><span>📎 ارفع صورة للفكرة اللي في دماغك</span></label>` : ""}
             <textarea class="input" id="pNote" style="margin-top:10px" placeholder="${design ? "ملاحظات للصنايعي: موديل الموبايل، طول الحزام…" : "أي حاجة حابب تقولها على الطلب"}" aria-label="ملاحظات">${esc(cz.note)}</textarea></div>
@@ -330,7 +346,7 @@
       </div>
       ${related.length ? `<section style="padding:20px 0 80px"><div class="sec-head"><div><span class="eyebrow">You may also like</span><h2>من نفس القسم</h2></div>${c ? `<a class="link" href="${catUrl(c.id)}">كل ${esc(c.name)} ${I.arr}</a>` : ""}</div><div class="grid">${related.map(card).join("")}</div></section>` : ""}
     </div>`;
-    $("#pIni")?.addEventListener("input", (e) => { cz.initials = e.target.value.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase(); e.target.value = cz.initials; if (design) cz.view = "design"; czUpdate(); });
+    $("#pIni")?.addEventListener("input", (e) => { const v = engClean(e.target.value); if (v !== e.target.value) e.target.value = v; cz.initials = v.trim().toUpperCase(); if (design) cz.view = "design"; czUpdate(); });
     $("#pNote").addEventListener("input", (e) => (cz.note = e.target.value));
     const upInput = $("#pUp");
     upInput?.addEventListener("change", async () => {
@@ -365,8 +381,8 @@
     const showDesign = hasDesign(p) && (cz.view === "design" || !im.length);
     /* معاينة: قطعة جلد حقيقية بتتلوّن باللون اللي اختاره، والخياطة بلون الخيط، والحروف محفورة */
     const art = `<div class="swatch m-${esc(cz.material || "smooth")}" style="--lc:${esc(L?.hex || "#8b5a32")};--sc:${esc(St?.hex || L?.hex || "#e9dcc3")}">
-        <div class="sw-in"><span class="ini">${esc(cz.initials || "")}</span></div></div>
-      <div class="sw-cap"><b>${esc(L?.name || "")}</b> • ${esc(mat(cz.material)?.name || "")} • خيط ${esc(St?.name || "")}</div>`;
+        <div class="sw-in"><span class="ini ${isAr(cz.initials) ? "ar" : ""}" style="--n:${Math.max(1, (cz.initials || "").length)}">${esc(cz.initials || "")}</span></div></div>
+      <div class="sw-cap">${[L && `<b>${esc(L.name)}</b>`, esc(mat(cz.material)?.name || ""), St && `خيط ${esc(St.name)}`].filter(Boolean).join(" • ")}</div>`;
     $("#stage").innerHTML = showDesign ? `<div class="art">${art}</div><span class="live">معاينة بألوانك</span>` : !im.length ? noImg(p.name) : `<img src="${esc(imgUrl(im[cz.view] || im[0], 1200))}" alt="${esc(p.name)}">`;
     $$("[data-view]").forEach((b) => b.classList.toggle("on", String(cz.view) === b.dataset.view));
     $$("[data-set]").forEach((b) => b.classList.toggle("on", String(cz[b.dataset.set]) === b.dataset.v));
@@ -385,8 +401,8 @@
   function optsText(o) {
     const p = o.p || byId(o.pid);
     if (!hasDesign(p)) return o.size ? "مقاس " + o.size : "";
-    return [col(o.leather)?.name, MATS.length > 1 ? mat(o.material)?.name : "", "خيط " + (stitch(o.stitch)?.name || ""),
-      catShape(p) === "shoe" && o.sole ? "نعل " + (SOLES.find((s) => s.id === o.sole)?.name || "") : "", o.size ? "مقاس " + o.size : "", o.initials ? "حروف: " + o.initials : ""].filter(Boolean).join(" • ");
+    return [col(o.leather)?.name, MATS.length > 1 ? mat(o.material)?.name : "", stitch(o.stitch) ? "خيط " + stitch(o.stitch).name : "",
+      catShape(p) === "shoe" && o.sole ? "نعل " + (SOLES.find((s) => s.id === o.sole)?.name || "") : "", o.size ? "مقاس " + o.size : "", o.initials ? "حفر: " + o.initials : ""].filter(Boolean).join(" • ");
   }
   function czAdd() {
     if (cz.p.sizes && !cz.size) { toast("اختار المقاس الأول"); $(".opts.size")?.scrollIntoView({ block: "center", behavior: "smooth" }); return false; }
@@ -459,7 +475,7 @@
       <div class="scroll">
         ${cart.map((i, idx) => { const p = byId(i.pid);
           return `<div class="ci"><a class="thumb" href="${pUrl(p.id)}">${thumb(p)}</a>
-            <div class="ci-info"><b>${esc(p.name)}</b>${optsText(i) ? `<small>${esc(optsText(i))}</small>` : ""}${i.note ? `<small>📝 ${esc(i.note)}</small>` : ""}${i.pic ? `<small class="ci-pic"><img src="${esc(i.pic)}" alt=""> صورة تصميمك</small>` : i.ref ? `<small>📎 ابعت صورة التصميم على الواتساب</small>` : ""}<span class="price">${fmt(unitOf(i) * i.qty)}</span></div>
+            <div class="ci-info"><b>${esc(p.name)}</b>${optsText(i) ? `<small>${esc(optsText(i))}</small>` : ""}${goneOpt(i) ? `<small style="color:var(--red)">${esc(goneOpt(i))} مبقاش متاح. امسح القطعة واختار غيره</small>` : ""}${i.note ? `<small>📝 ${esc(i.note)}</small>` : ""}${i.pic ? `<small class="ci-pic"><img src="${esc(i.pic)}" alt=""> صورة تصميمك</small>` : i.ref ? `<small>📎 ابعت صورة التصميم على الواتساب</small>` : ""}<span class="price">${fmt(unitOf(i) * i.qty)}</span></div>
             <div class="qty"><button data-ci="${idx}" data-d="1" aria-label="زوّد" class="${inCart(p.id) >= maxQtyOf(p) ? "max" : ""}">+</button><span>${i.qty}</span><button data-ci="${idx}" data-d="-1" aria-label="قلّل">${i.qty === 1 ? "🗑" : "−"}</button></div></div>`; }).join("")}
         <div class="form"><h4>بيانات الشحن</h4>
           <div class="row2">
@@ -494,6 +510,8 @@
     let ok = true;
     $$("#sheet .field[data-req]").forEach((f) => { const v = $("input,textarea,select", f).value.trim(); const bad = f.dataset.req === "phone" ? v.replace(/\D/g, "").length < 10 : !v; f.classList.toggle("err", bad); if (bad) ok = false; });
     if (!ok) return toast("كمّل البيانات المطلوبة");
+    const gone = cart.find(goneOpt);
+    if (gone) { openCart(); return toast(`${byId(gone.pid).name}: ${goneOpt(gone)} مبقاش متاح`); }
     const pay = $("#fPay").value, sub = subtotal(), ship = +govOf(cust.city)?.price || 0;
     const order = {
       id: "MF" + Date.now().toString().slice(-6), createdAt: Date.now(), status: "new",

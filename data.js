@@ -23,6 +23,7 @@ const SEED = {
     phone: "01003385644",
     area: "باكوس، الإسكندرية",
     engravePrice: 150,
+    engraveMax: 15, engraveLang: "both", // أقصى عدد حروف للحفر، واللغة: both / ar / en
     makingDays: "7–10 أيام",
     maxQty: 5, // أقصى كمية من المنتج الواحد في الطلب (لو المنتج مالوش حد خاص بيه)
     social: [
@@ -428,6 +429,8 @@ window.designLink = (i) => {
   DESIGN_KEYS.forEach((k) => i[k] && u.searchParams.set(k, i[k]));
   return u.href;
 };
+/* لون أو خيط أو نوع جلد متاح في قسم معين؟ (not = الأقسام اللي مقفول فيها، فالقسم الجديد بياخد الكل) */
+window.optIn = (x, cat) => x.on !== false && !(x.not || []).includes(cat);
 window.catShape = (p) => p.shape || DB.all("categories").find((c) => c.id === p.cat)?.shape || "none";
 
 /* العرض الشغال على منتج معين (أكبر خصم) */

@@ -564,31 +564,50 @@
   }
 
   /* ---------- الألوان والخامات ---------- */
+  /* ألوان الجلد والخيط وأنواع الجلد: كل واحد بيتحدد له يظهر في تفصيل أنهي قسم */
+  const OPTS = {
+    colors: { title: "ألوان الجلد", add: "لون جديد", one: "لون الجلد", ph: "مثلاً: عسلي" },
+    stitches: { title: "ألوان الخيط", add: "خيط جديد", one: "لون الخيط", ph: "مثلاً: هافان" },
+    materials: { title: "أنواع الجلد", add: "نوع جديد", one: "نوع الجلد", ph: "مثلاً: جلد بقري" }
+  };
+  const designCats = () => DB.all("categories").filter((c) => c.custom !== false);
   function options() {
-    const colors = DB.all("colors"), mats = DB.all("materials"), st = DB.all("stitches");
-    shell(`<div class="panel"><div class="panel-h"><h2>ألوان الجلد</h2><small style="color:var(--muted)">اقفل أي لون خلص من المخزن وهيختفي من المتجر</small></div>
-      <div class="colors">${colors.map((c) => `<div class="colorc"><i style="background:${c.hex}"></i><span>${esc(c.name)}</span>
-        ${sw("data-toggle-color", c.id, c.on)}<button class="x" data-del-opt="colors" data-id="${c.id}" title="حذف">✕</button></div>`).join("")}</div>
-      <form class="form addrow" data-add="colors"><label class="field"><span>لون جديد</span><input name="name" required placeholder="مثلاً: عسلي"></label>
-        <label class="field" style="max-width:90px"><span>اللون</span><input name="hex" type="color" value="#7a4a2a" style="padding:4px"></label><button class="btn sm">إضافة</button></form></div>
-
-      <div class="panel"><div class="panel-h"><h2>ألوان الخيط</h2></div>
-      <div class="colors">${st.map((c) => `<div class="colorc"><i style="background:${c.hex || "conic-gradient(#8b5a32 0 50%,#efe3cf 0)"}"></i><span>${esc(c.name)}</span><button class="x" data-del-opt="stitches" data-id="${c.id}" title="حذف">✕</button></div>`).join("")}</div>
-      <form class="form addrow" data-add="stitches"><label class="field"><span>لون خيط جديد</span><input name="name" required></label>
-        <label class="field" style="max-width:90px"><span>اللون</span><input name="hex" type="color" value="#eadcc0" style="padding:4px"></label><button class="btn sm">إضافة</button></form></div>
-
-      <div class="panel"><div class="panel-h"><h2>الخامات</h2><small style="color:var(--muted)">الزيادة بتتضاف على سعر المنتج</small></div>
-      ${mats.map((m) => `<div class="rowi"><div class="grow"><b>${esc(m.name)}</b><small>${m.add ? "+" + fmt(m.add) : "من غير زيادة"}</small></div><button class="btn sm danger" data-del-opt="materials" data-id="${m.id}">حذف</button></div>`).join("")}
-      <form class="form addrow" data-add="materials"><label class="field"><span>خامة جديدة</span><input name="name" required></label>
-        <label class="field" style="max-width:140px"><span>زيادة السعر</span><input name="add" type="number" min="0" value="0"></label><button class="btn sm">إضافة</button></form></div>`);
-    $$("form[data-add]").forEach((fm) => (fm.onsubmit = async (e) => {
-      e.preventDefault(); const f = new FormData(fm), k = fm.dataset.add;
-      const row = { id: uid(k[0]), name: f.get("name").trim() };
-      if (k === "colors") Object.assign(row, { hex: f.get("hex"), on: true });
-      if (k === "stitches") row.hex = f.get("hex");
-      if (k === "materials") row.add = +f.get("add") || 0;
-      if (await run(DB.setAll(k, [...DB.all(k), row]), "اتضاف ✓")) render();
-    }));
+    const cats = designCats();
+    const where = (x) => { const on = cats.filter((c) => !(x.not || []).includes(c.id)); return on.length === cats.length ? "كل الأقسام" : on.length ? on.map((c) => c.name).join("، ") : "مش ظاهر في أي قسم"; };
+    shell(`<p class="hint" style="padding:0 4px 12px">الزرار الأخضر بيخفي أو يظهر الاختيار في المتجر كله. ومن <b>تعديل</b> تحدد يظهر في تفصيل أنهي قسم.</p>` + Object.entries(OPTS).map(([k, o]) => `<div class="panel"><div class="panel-h"><h2>${o.title}</h2><button class="btn sm" data-opt="${k}" data-id="new">+ ${o.add}</button></div>
+      ${DB.all(k).map((x) => `<div class="rowi opt ${x.on === false ? "dim" : ""}">
+        ${k === "materials" ? "" : `<i class="dotc" style="background:${esc(x.hex || "conic-gradient(#8b5a32 0 50%,#efe3cf 0)")}"></i>`}
+        <div class="grow"><b>${esc(x.name)} ${x.on === false ? `<span class="pill off">مخفي</span>` : ""}</b><small>${x.add ? "+" + fmt(x.add) + " • " : ""}${esc(where(x))}</small></div>
+        ${sw(`data-toggle-opt="${k}" data-id`, x.id, x.on !== false)}
+        <button class="btn sm ghost" data-opt="${k}" data-id="${x.id}">تعديل</button></div>`).join("") || `<div class="empty-s">مفيش ${o.title}.</div>`}
+    </div>`).join(""));
+  }
+  function editOpt(k, id) {
+    const o = OPTS[k], cats = designCats();
+    const orig = id === "new" ? { id: uid(k[0]), name: "", on: true, ...(k === "materials" ? { add: 0 } : { hex: k === "colors" ? "#7a4a2a" : "#eadcc0" }) } : DB.all(k).find((x) => x.id === id);
+    if (!orig) return;
+    openSheet(`<div class="head"><h2>${id === "new" ? o.add : "تعديل " + o.one}</h2><button class="x" data-close>✕</button></div>
+      <div class="scroll"><form class="form" id="of">
+        <label class="field"><span>الاسم *</span><input name="name" value="${esc(orig.name)}" required placeholder="${o.ph}"></label>
+        ${k !== "materials" && orig.hex ? `<label class="field"><span>اللون</span><input name="hex" type="color" value="${esc(orig.hex)}" style="padding:4px;max-width:120px"></label>` : ""}
+        ${k === "materials" ? `<label class="field"><span>زيادة على سعر المنتج (ج.م)</span><input name="add" type="number" min="0" value="${+orig.add || 0}"></label>` : ""}
+        <div class="field"><span>يظهر في تفصيل</span><div class="ocats">
+          ${cats.map((c) => `<label><input type="checkbox" name="cat" value="${c.id}" ${(orig.not || []).includes(c.id) ? "" : "checked"}> ${esc(c.name)}</label>`).join("") || "<small>مفيش أقسام بتتفصّل.</small>"}</div></div>
+        <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> متاح في المتجر</label>
+        <button class="btn block">حفظ</button>
+        ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del-opt="${k}" data-id="${orig.id}">حذف</button>` : ""}
+      </form></div>`);
+    $("#of").onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target), pick = f.getAll("cat");
+      if (cats.length && !pick.length) return toast("اختار قسم واحد على الأقل، أو اقفل زرار متاح");
+      const ids = cats.map((c) => c.id);
+      const row = { ...orig, name: f.get("name").trim(), on: !!f.get("on"), not: [...(orig.not || []).filter((x) => !ids.includes(x)), ...ids.filter((x) => !pick.includes(x))] };
+      if (f.has("hex")) row.hex = f.get("hex");
+      if (f.has("add")) row.add = +f.get("add") || 0;
+      const rows = DB.all(k);
+      busy(e.target);
+      if (await run(DB.setAll(k, id === "new" ? [...rows, row] : rows.map((x) => (x.id === id ? row : x))), "اتحفظ ✓")) { closeSheet(true); render(); }
+    };
   }
 
   /* ---------- الإعدادات ---------- */
@@ -605,6 +624,10 @@
         <label class="field"><span>كلمة زرار الواتساب العائم في المتجر (سيبها فاضية عشان الزرار يختفي)</span><input name="waBtn" value="${esc(s.waBtn ?? "تواصل معنا")}" maxlength="25"></label>
         <label class="field"><span>العنوان / المنطقة</span><input name="area" value="${esc(s.area)}"></label>
         <label class="field"><span>سعر حفر الحروف (ج.م) — سيبه فاضي عشان يختفي</span><input name="engravePrice" type="number" min="0" value="${esc(s.engravePrice)}"></label>
+        <div class="row2">
+          <label class="field"><span>أقصى عدد حروف للحفر</span><input name="engraveMax" type="number" min="1" max="30" step="1" value="${esc(s.engraveMax || 15)}" required></label>
+          <label class="field"><span>لغة الحفر</span><select name="engraveLang">${[["both", "عربي وإنجليزي"], ["ar", "عربي بس"], ["en", "إنجليزي بس"]].map(([v, n]) => `<option value="${v}" ${(s.engraveLang || "both") === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        </div>
         <p class="hint" style="padding:0;margin:-4px 0 12px">أسعار التوصيل بقت لكل محافظة لوحدها من تاب "الشحن".</p>
         <div class="row2">
           <label class="field"><span>مدة التنفيذ</span><input name="makingDays" value="${esc(s.makingDays)}" placeholder="7–10 أيام"></label>
@@ -636,7 +659,7 @@
       const social = $$("#socRows .soc").map((r) => ({ type: $("select", r).value, url: $("input", r).value.trim() })).filter((x) => x.url);
       if (social.some((x) => !/^https?:\/\//.test(x.url))) return toast("روابط السوشيال لازم تبدأ بـ https://");
       const n = { ...s, whatsapp: wa, waBtn: f.get("waBtn").trim(), phone: f.get("phone").trim(), area: f.get("area").trim(),
-        engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), makingDays: f.get("makingDays").trim(), maxQty: +f.get("maxQty") || 5, keepDays: +f.get("keepDays"), social };
+        engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), engraveMax: +f.get("engraveMax") || 15, engraveLang: f.get("engraveLang"), makingDays: f.get("makingDays").trim(), maxQty: +f.get("maxQty") || 5, keepDays: +f.get("keepDays"), social };
       busy(e.target);
       if (await run(DB.setAll("settings", n), "الإعدادات اتحفظت ✓")) { DB.refreshCounts().catch(console.error); render(); }
     };
@@ -675,6 +698,7 @@
     if (g(".atabs [data-v]")) { if (pending.length) { cleanup(pending); pending = []; } view = g("[data-v]").dataset.v; return render(); }
     if (g("[data-pcat]")) { pCat = g("[data-pcat]").dataset.pcat; return render(); }
     if (g("[data-edit]")) return editProduct(g("[data-edit]").dataset.edit);
+    if (g("[data-opt]")) return editOpt(g("[data-opt]").dataset.opt, g("[data-opt]").dataset.id);
     if (g("[data-cat]")) return editCat(g("[data-cat]").dataset.cat);
     if (g("[data-offer]")) return editOffer(g("[data-offer]").dataset.offer);
     if (g("[data-pmove]")) { const b = g("[data-pmove]"), p = DB.all("products").find((x) => x.id === b.dataset.pmove); return move("products", p.id, +b.dataset.dir, (r) => r.cat === p.cat); }
@@ -696,14 +720,14 @@
     if (g("[data-del-offer]")) { if (confirm("حذف العرض؟") && await run(DB.remove("offers", g("[data-del-offer]").dataset.delOffer), "اتحذف")) { closeSheet(false); render(); } return; }
     if (g("[data-pic]")) { const b = g("[data-pic]"); b.disabled = true; b.textContent = "بتتحمّل…"; await run(DB.getPics(b.dataset.pic)); return render(); }
     if (g("[data-del-order]")) { const id = g("[data-del-order]").dataset.delOrder; if (confirm(`حذف الطلب #${id} نهائياً؟`) && await run(DB.deleteOrder(id), "الطلب اتحذف")) render(); return; }
-    if (g("[data-del-opt]")) { const b = g("[data-del-opt]"), k = b.dataset.delOpt; if (DB.all(k).length <= 1) return toast("لازم يفضل واحد على الأقل"); if (confirm("حذف؟") && await run(DB.setAll(k, DB.all(k).filter((x) => x.id !== b.dataset.id)), "اتحذف")) render(); return; }
+    if (g("[data-del-opt]")) { const b = g("[data-del-opt]"), k = b.dataset.delOpt; if (DB.all(k).length <= 1) return toast("لازم يفضل واحد على الأقل"); if (confirm("حذف؟") && await run(DB.setAll(k, DB.all(k).filter((x) => x.id !== b.dataset.id)), "اتحذف")) { closeSheet(true); render(); } return; }
     if (!fb && g("#reset")) { if (confirm("هيمسح كل التعديلات والطلبات ويرجّع بيانات الديمو. متأكد؟")) { DB.reset(); toast("رجعت بيانات الديمو"); render(); } }
   });
   document.addEventListener("change", async (e) => {
     const t = e.target;
     if (t.dataset.status) { t.disabled = true; t.blur(); if (await run(DB.setOrderStatus(t.dataset.status, t.value), "الحالة اتحدثت ✓")) render(); }
     if (t.dataset.toggleOffer) { const o = DB.all("offers").find((x) => x.id === t.dataset.toggleOffer); o.on = t.checked; if (await run(DB.save("offers", o))) render(); }
-    if (t.dataset.toggleColor) { const rows = DB.all("colors"); rows.find((c) => c.id === t.dataset.toggleColor).on = t.checked; await run(DB.setAll("colors", rows), t.checked ? "اللون رجع للمتجر" : "اللون اتقفل"); }
+    if (t.dataset.toggleOpt) { const k = t.dataset.toggleOpt; if (await run(DB.setAll(k, DB.all(k).map((x) => (x.id === t.dataset.id ? { ...x, on: t.checked } : x))), t.checked ? "رجع للمتجر ✓" : "اختفى من المتجر")) render(); }
     if (t.dataset.toggleProduct) { const p = DB.all("products").find((x) => x.id === t.dataset.toggleProduct); p.on = t.checked; if (await run(DB.save("products", p), t.checked ? "المنتج ظاهر ✓" : "المنتج اتخفى")) render(); }
     if (t.dataset.toggleCat) { const c = DB.all("categories").find((x) => x.id === t.dataset.toggleCat); c.on = t.checked; if (await run(DB.save("categories", c), t.checked ? "القسم ظاهر ✓" : "القسم اتخفى")) render(); }
   });
