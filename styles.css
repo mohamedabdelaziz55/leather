@@ -405,3 +405,20 @@ textarea.input, .field textarea { min-height: 76px; resize: vertical; }
 .logo img { border-radius: 8px; }
 .logo span { display: flex; flex-direction: column; line-height: 1.2; }
 .logo small { font-family: var(--en); font-style: italic; color: var(--brass-2); }
+
+/* ---------- الأسئلة الشائعة ---------- */
+.faq-h { text-align: center; margin-bottom: 30px; }
+.faq-h p { color: var(--muted); margin-top: 4px; }
+.faq-l { max-width: 760px; margin-inline: auto; display: grid; gap: 16px; }
+.faq-l details { background: var(--card); border: 1.5px solid var(--espresso); border-radius: 12px; box-shadow: -5px 5px 0 var(--espresso); }
+.faq-l summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 17px 20px; font-weight: 600; font-size: 17px; color: var(--espresso); }
+.faq-l summary::-webkit-details-marker { display: none; }
+.faq-l summary svg { flex: none; transition: transform .2s; }
+.faq-l details[open] summary svg { transform: rotate(180deg); }
+.faq-l details p { padding: 0 20px 18px; color: var(--muted); line-height: 1.8; }
+
+/* ---------- زرار الواتساب العائم ---------- */
+.wa-fab { text-decoration: none; position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 45; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 99px; background: #128c4b; color: #fff; font-weight: 600; font-size: 15px; box-shadow: 0 6px 20px #0004; }
+.wa-fab:hover { background: #0f7a41; }
+.has-wa .foot-bottom { padding-bottom: 76px; }
+@media (max-width: 900px) { [data-page="product"] .wa-fab { right: auto; left: 14px; bottom: calc(92px + env(safe-area-inset-bottom)); width: 50px; height: 50px; padding: 0; justify-content: center; } [data-page="product"] .wa-fab span { display: none; } }

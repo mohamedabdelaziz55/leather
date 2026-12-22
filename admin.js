@@ -482,6 +482,10 @@
   }
 
   /* ---------- واجهة الموقع ---------- */
+  const faqRow = (x) => `<div class="faqr">
+      <label class="field"><span>السؤال</span><input value="${esc(x.q)}"></label>
+      <label class="field"><span>الإجابة</span><textarea rows="2" placeholder="اكتب الإجابة عشان السؤال يظهر في المتجر">${esc(x.a)}</textarea></label>
+      <div class="faqb"><button type="button" class="btn sm ghost" data-faq="up" aria-label="طلّع السؤال لفوق">↑</button><button type="button" class="btn sm ghost" data-faq="down" aria-label="نزّل السؤال لتحت">↓</button><button type="button" class="btn sm ghost" data-faq="rm">امسح السؤال</button></div></div>`;
   function content() {
     const c = clone(DB.all("content"));
     const t = (name, val, label, rows) => rows ? `<label class="field"><span>${label}</span><textarea name="${name}" rows="${rows}">${esc(val)}</textarea></label>` : `<label class="field"><span>${label}</span><input name="${name}" value="${esc(val)}"></label>`;
@@ -513,10 +517,23 @@
           ${t("custom.text", c.custom?.text, "الكلام", 2)}
           ${imgField("custom.img", c.custom?.img, "الصورة")}
           ${t("custom.btn", c.custom?.btn, "نص الزرار")}</div>
+        <div class="cblock"><h3>الأسئلة الشائعة <small>(آخر الصفحة الرئيسية)</small></h3>
+          <div class="row2">${t("faq.title", c.faq?.title, "العنوان (سيبه فاضي عشان القسم يختفي)")}${t("faq.text", c.faq?.text, "سطر صغير تحت العنوان")}</div>
+          <p class="hint" style="padding:0;margin:0 0 12px">السؤال اللي من غير إجابة مش بيظهر في المتجر.</p>
+          <div id="faqRows">${(c.faq?.items || []).map(faqRow).join("")}</div>
+          <button type="button" class="btn sm ghost" id="addFaq">+ سؤال جديد</button></div>
         <div class="cblock"><h3>الفوتر</h3>${t("footer", c.footer, "نبذة قصيرة تحت اللوجو", 2)}</div>
         <button class="btn block">حفظ التعديلات</button>
       </div></form>`);
     wireImgFields($("#ctf"));
+    $("#addFaq").onclick = () => { $("#faqRows").insertAdjacentHTML("beforeend", faqRow({})); $("#faqRows").lastElementChild.querySelector("input").focus(); };
+    $("#faqRows").onclick = (e) => {
+      const b = e.target.closest("[data-faq]"); if (!b) return;
+      const row = b.closest(".faqr"), k = b.dataset.faq;
+      if (k === "rm") row.remove();
+      else if (k === "up") row.previousElementSibling?.before(row);
+      else row.nextElementSibling?.after(row);
+    };
     $("#ctf").onsubmit = async (e) => {
       e.preventDefault();
       const before = [...usedImgs()];
@@ -526,6 +543,8 @@
         path.slice(0, -1).forEach((p, i) => { o[p] ??= /^\d+$/.test(path[i + 1]) ? [] : {}; o = o[p]; });
         o[path.at(-1)] = String(v).trim();
       });
+      n.faq = { ...n.faq, items: $$("#faqRows .faqr").map((r) => ({ q: $("input", r).value.trim(), a: $("textarea", r).value.trim() })).filter((x) => x.q || x.a) };
+      if (n.faq.items.some((x) => !x.q)) return toast("فيه إجابة من غير سؤال في الأسئلة الشائعة");
       ["trust", "steps"].forEach((k) => (n[k] = (n[k] || []).filter((x) => x && (x.title || x.text))));
       busy(e.target);
       if (await run(DB.setAll("content", n), "الواجهة اتحدثت ✓")) { const up = pending; pending = []; render(); cleanup([...before, ...up]); }
@@ -571,6 +590,7 @@
           <label class="field"><span>رقم التليفون (بيظهر في الفوتر)</span><input name="phone" value="${esc(s.phone)}" dir="ltr"></label>
         </div>
         <p class="hint" style="padding:0;margin:-4px 0 12px">الواتساب بالكود الدولي من غير + ولا أصفار: 2 + رقم الموبايل من غير أول صفر. مثلاً 01201615167 ← 201201615167</p>
+        <label class="field"><span>كلمة زرار الواتساب العائم في المتجر (سيبها فاضية عشان الزرار يختفي)</span><input name="waBtn" value="${esc(s.waBtn ?? "تواصل معنا")}" maxlength="25"></label>
         <label class="field"><span>العنوان / المنطقة</span><input name="area" value="${esc(s.area)}"></label>
         <label class="field"><span>سعر حفر الحروف (ج.م) — سيبه فاضي عشان يختفي</span><input name="engravePrice" type="number" min="0" value="${esc(s.engravePrice)}"></label>
         <p class="hint" style="padding:0;margin:-4px 0 12px">أسعار التوصيل بقت لكل محافظة لوحدها من تاب "الشحن".</p>
@@ -603,7 +623,7 @@
       if (wa.length < 11) return toast("رقم الواتساب مش مظبوط");
       const social = $$("#socRows .soc").map((r) => ({ type: $("select", r).value, url: $("input", r).value.trim() })).filter((x) => x.url);
       if (social.some((x) => !/^https?:\/\//.test(x.url))) return toast("روابط السوشيال لازم تبدأ بـ https://");
-      const n = { ...s, whatsapp: wa, phone: f.get("phone").trim(), area: f.get("area").trim(),
+      const n = { ...s, whatsapp: wa, waBtn: f.get("waBtn").trim(), phone: f.get("phone").trim(), area: f.get("area").trim(),
         engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), makingDays: f.get("makingDays").trim(), maxQty: +f.get("maxQty") || 5, keepDays: +f.get("keepDays"), social };
       busy(e.target);
       if (await run(DB.setAll("settings", n), "الإعدادات اتحفظت ✓")) { DB.refreshCounts().catch(console.error); render(); }

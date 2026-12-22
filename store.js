@@ -101,6 +101,18 @@
         <div><h4>تابعنا</h4><nav class="social" aria-label="صفحاتنا">${socials.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc((SOCIALS[s.type] || SOCIALS.link)[0])}" title="${esc((SOCIALS[s.type] || SOCIALS.link)[0])}">${socialIcon(s.type)}</a>`).join("")}</nav></div>
       </div>
       <div class="foot-bottom"><span>© ${new Date().getFullYear()} Mofed Store. كل الحقوق محفوظة.</span><span>صُنع يدوياً في إسكندرية</span></div></div>`;
+    waFloat();
+  }
+
+  /* ---------- زرار الواتساب العائم ---------- */
+  function waFloat() {
+    $("#waFab")?.remove();
+    const label = S.waBtn ?? "تواصل معنا", show = !!(S.whatsapp && label);
+    document.body.classList.toggle("has-wa", show);
+    if (!show) return;
+    const p = PAGE === "product" && byId(Q.get("id"));
+    const text = p ? `أهلاً Mofed Store 👋\nعندي استفسار عن: ${p.name}\n${new URL(pUrl(p.id), location.href).href}` : "أهلاً Mofed Store 👋\nعندي استفسار";
+    document.body.insertAdjacentHTML("beforeend", `<a class="wa-fab" id="waFab" aria-label="${esc(label)}" href="https://wa.me/${esc(S.whatsapp)}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-2.9-.4-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.200Zm4.500-6.100c-.2-.1-1.500-.7-1.700-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.200-.3.200-.5.100a6.700 6.700 0 0 1-3.300-2.900c-.3-.4.3-.4.700-1.300.1-.200 0-.300 0-.400l-.800-1.900c-.2-.500-.4-.400-.6-.400h-.5c-.2 0-.500.1-.700.300-.2.300-.9.900-.9 2.200s.9 2.500 1.100 2.700c.1.200 1.800 2.900 4.500 4 1.700.700 2.300.700 3.100.600.500-.1 1.500-.600 1.700-1.200.2-.600.2-1.100.1-1.200 0-.1-.2-.2-.5-.300Z"/></svg><span>${esc(label)}</span></a>`);
   }
 
   /* ---------- كارت المنتج ---------- */
@@ -138,6 +150,7 @@
     const sale = onSale(), best = P.filter((p) => p.best), live = liveOffers();
     const firstEnd = [...live].sort((a, b) => a.ends - b.ends)[0];
     const firstCat = CATS[0]?.id;
+    const fq = C.faq || {}, faqs = (fq.items || []).filter((x) => x.q && x.a);
     /* آخر كارت يكمّل السطر لو العدد مش مظبوط على 3 (كمبيوتر) أو 2 (موبايل) */
     const total = CATS.length + (sale.length ? 1 : 0);
     const fill = (i) => i !== total - 1 ? "" : [total % 3 === 1 ? "span-d3" : total % 3 === 2 ? "span-d2" : "", total % 2 ? "span-m2" : ""].join(" ");
@@ -184,7 +197,11 @@
         </div></div></section>` : ""}
 
       ${cu.title ? `<section class="sec"><div class="wrap"><div class="custom reveal">${cu.img ? `<img src="${esc(imgUrl(cu.img, 1400))}" alt="" loading="lazy">` : ""}
-        <div class="custom-in"><span class="mono">M · S</span><h2>${esc(cu.title)}</h2>${cu.text ? `<p>${nl2br(cu.text)}</p>` : ""}${cu.btn ? `<a class="btn gold" href="custom.html">${esc(cu.btn)}</a>` : ""}</div></div></div></section>` : ""}`;
+        <div class="custom-in"><span class="mono">M · S</span><h2>${esc(cu.title)}</h2>${cu.text ? `<p>${nl2br(cu.text)}</p>` : ""}${cu.btn ? `<a class="btn gold" href="custom.html">${esc(cu.btn)}</a>` : ""}</div></div></div></section>` : ""}
+
+      ${fq.title && faqs.length ? `<section class="sec faq" id="faq"><div class="wrap">
+        <div class="faq-h"><h2 class="title">${esc(fq.title)}</h2>${fq.text ? `<p>${esc(fq.text)}</p>` : ""}</div>
+        <div class="faq-l">${faqs.map((x) => `<details><summary><span>${esc(x.q)}</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><p>${nl2br(x.a)}</p></details>`).join("")}</div></div></section>` : ""}`;
   }
 
   /* =========================================================
