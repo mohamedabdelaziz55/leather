@@ -241,7 +241,7 @@
     if ($("#cleanOld")) $("#cleanOld").onclick = cleanOld;
     $$("[data-og]").forEach((b) => (b.onclick = () => { oFilter = b.dataset.og; render(); }));
     $$("[data-next]").forEach((b) => (b.onclick = async () => { b.disabled = true; if (await run(DB.setOrderStatus(b.dataset.next, b.dataset.to), "الحالة اتحدثت ✓")) render(); else b.disabled = false; }));
-    $("#expOrders").onclick = async (e) => { e.target.disabled = true; if (await run(DB.loadAll())) { ordersCsv(DB.orders, `orders-${today()}.csv`); render(); } };
+    $("#expOrders").onclick = async (e) => { e.target.disabled = true; if (await run(DB.loadAll())) { save(`orders-${today()}.xlsx`, ordersXlsx(DB.orders)); render(); } };
   }
   const KEEP = [[30, "شهر"], [60, "شهرين"], [90, "3 شهور"], [180, "6 شهور"], [0, "ما تفكّرنيش"]];
   const keepName = (d) => KEEP.find(([n]) => n === d)?.[1] || d + " يوم";
@@ -249,15 +249,10 @@
     e.target.disabled = true; e.target.textContent = "بيتجهّز…";
     let list; if (!await run(DB.staleOrders().then((l) => (list = l)))) return;
     if (!list.length) return render();
-    ordersCsv(list, `mofed-old-orders-${today()}.csv`);
+    save(`mofed-old-orders-${today()}.xlsx`, ordersXlsx(list));
     await new Promise((r) => setTimeout(r, 600)); // سيب التنزيل يبدأ قبل السؤال
     if (!confirm(`نزل ملف Excel فيه ${list.length} طلب. اتأكد إنه عندك الأول.\n\nنمسح الـ ${list.length} طلب دول نهائياً؟ بيانات عملائهم وصورهم ولينكات التتبع هتتمسح معاهم، ومش هترجع.`)) return render();
     await run(DB.deleteOrders(list), `اتمسح ${list.length} طلب ✓`); render();
-  }
-  function ordersCsv(list, name) {
-    csv(name, ["رقم الطلب", "التاريخ", "الحالة", "الاسم", "الموبايل", "المحافظة", "العنوان", "الدفع", "المنتجات", "الشحن", "الإجمالي"],
-      list.map((o) => [o.id, new Date(o.createdAt).toLocaleString("ar-EG"), STATUSES.find((s) => s.id === o.status)?.name, o.customer?.name, o.customer?.phone, o.customer?.city, o.customer?.addr, o.pay,
-        (o.items || []).map((i) => `${i.qty}× ${i.name} (${i.desc})`).join(" | "), o.shipping, o.total]));
   }
 
   /* الطلب بيكتبه الزبون، فصورة المنتج واللينك بيتجابوا من الكتالوج، وصورته لازم تكون صورة فعلاً */
@@ -293,16 +288,11 @@
       </tbody></table></div>` : `<div class="empty-s">بيانات العملاء بتتجمع لوحدها من الطلبات.</div>`}
     </div>`);
     if ($("#custAll")) $("#custAll").onclick = async (e) => { e.target.disabled = true; await run(DB.loadAll()); render(); };
-    $("#expCust").onclick = async (e) => { e.target.disabled = true; if (!await run(DB.loadAll())) return; const list = customersList(); csv(`customers-${today()}.csv`, ["الاسم", "الموبايل", "المحافظة", "العنوان", "عدد الطلبات", "إجمالي المشتريات", "أول طلب", "آخر طلب"],
-      list.map((c) => [c.name, c.phone, c.city, c.addr, c.orders, c.total, new Date(c.first).toLocaleDateString("ar-EG"), new Date(c.last).toLocaleDateString("ar-EG")])); render(); };
+    $("#expCust").onclick = async (e) => { e.target.disabled = true; if (!await run(DB.loadAll())) return; save(`customers-${today()}.xlsx`, customersXlsx(customersList())); render(); };
   }
   const today = () => new Date().toISOString().slice(0, 10);
-  /* ملف CSV بيفتح في Excel بالعربي صح */
-  function csv(name, head, rows) {
-    /* نص الزبون اللي يبدأ بـ = أو + ممكن Excel ينفّذه كمعادلة، فبنحط قبله ' */
-    const cell = (v) => { const s = typeof v === "string" && /^[=+\-@\t]/.test(v) ? "'" + v : String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const text = "\uFEFF" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })); a.download = name; a.click();
+  function save(name, bytes) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
