@@ -251,6 +251,14 @@
     const im = pImgs(p);
     cz = keep || { p, leather: COLORS[0]?.id, material: MATS[0]?.id, stitch: "cream", sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
     cz.p = p;
+    /* لينك تصميم جاي من طلب: افتح الصفحة بنفس الاختيارات */
+    if (!keep && DESIGN_KEYS.some((k) => Q.has(k))) {
+      const has = { leather: DB.all("colors"), material: MATS, stitch: STITCH, sole: SOLES };
+      Object.entries(has).forEach(([k, list]) => { if (list.some((x) => x.id === Q.get(k))) cz[k] = Q.get(k); });
+      cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
+      cz.initials = (Q.get("initials") || "").replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase();
+      cz.view = "design";
+    }
     const c = catOf(p.cat), shape = catShape(p), design = hasDesign(p);
     const o = activeOffer(p, OFFERS);
     const related = P.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
@@ -301,13 +309,31 @@
     </div>`;
     $("#pIni")?.addEventListener("input", (e) => { cz.initials = e.target.value.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase(); e.target.value = cz.initials; if (design) cz.view = "design"; czUpdate(); });
     $("#pNote").addEventListener("input", (e) => (cz.note = e.target.value));
-    $("#pUp").addEventListener("change", (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      const r = new FileReader(); r.onload = () => { cz.ref = f.name; $("#pUpLbl").innerHTML = `<img src="${r.result}" alt=""><span>✓ ${esc(f.name)} — هتبعتها على الواتساب مع الطلب</span>`; }; r.readAsDataURL(f);
+    const upInput = $("#pUp");
+    upInput.addEventListener("change", async () => {
+      const f = upInput.files[0], lbl = $("#pUpLbl span"); if (!f) return;
+      upInput.value = ""; cz.ref = f.name; cz.pic = null; cz.busy = true; lbl.textContent = "الصورة بتتجهز…";
+      cz.pic = await shrinkPic(f); cz.busy = false;
+      $("#pUpLbl img")?.remove();
+      if (cz.pic) lbl.insertAdjacentHTML("beforebegin", `<img src="${cz.pic}" alt="">`);
+      lbl.textContent = `✓ ${f.name} — ${cz.pic ? "هتوصل مع الطلب. اضغط لو عايز تغيّرها" : "ابعتها على الواتساب مع الطلب"}`;
     });
     czUpdate();
     setMeta(p.name, `${p.name} جلد طبيعي متخيّط يدوي — ${fmt(salePrice(p.price, o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
     setJsonLd(p, o);
+  }
+  /* صورة فكرة الزبون بتتصغّر وتتحفظ جوه الطلب نفسه (الطلب في Firestore أقصاه 1 ميجا) */
+  async function shrinkPic(file) {
+    try {
+      const bmp = await createImageBitmap(file), c = document.createElement("canvas"), x = c.getContext("2d");
+      for (const [max, q] of [[1000, 0.72], [800, 0.6], [600, 0.5]]) {
+        const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+        c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+        x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+        const u = c.toDataURL("image/jpeg", q); if (u.length < 180000) return u;
+      }
+    } catch (e) { console.error(e); }
+    return null;
   }
   const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; return salePrice(p.price + (mat(i.material)?.add || 0), activeOffer(p, OFFERS)) + (i.initials ? +S.engravePrice || 0 : 0); };
   function czUpdate() {
@@ -341,8 +367,10 @@
   function czAdd() {
     if (cz.p.sizes && !cz.size) { toast("اختار المقاس الأول"); $(".opts.size")?.scrollIntoView({ block: "center", behavior: "smooth" }); return false; }
     if (inCart(cz.p.id) + cz.qty > maxQtyOf(cz.p)) { limitToast(cz.p); return false; }
+    if (cz.busy) { toast("ثانية واحدة، الصورة بتتجهز"); return false; }
     const item = { pid: cz.p.id, leather: cz.leather, material: cz.material, stitch: cz.stitch, sole: catShape(cz.p) === "shoe" ? cz.sole : null, size: cz.size, initials: cz.initials, note: (cz.note || "").trim(), ref: cz.ref, qty: cz.qty };
-    item.key = JSON.stringify({ ...item, qty: 0 });
+    item.key = JSON.stringify({ ...item, qty: 0, pic: cz.pic ? cz.pic.length + cz.pic.slice(-40) : "" });
+    if (cz.pic && cart.reduce((a, i) => a + (i.pic?.length || 0), 0) + cz.pic.length < 800000) item.pic = cz.pic;
     const ex = cart.find((i) => i.key === item.key);
     ex ? (ex.qty += item.qty) : cart.push(item);
     saveCart(); return true;
@@ -356,7 +384,8 @@
     m('meta[property="og:title"]', "content", document.title);
     if (img) m('meta[property="og:image"]', "content", new URL(imgUrl(img, 1200), location.href).href);
     let can = $('link[rel="canonical"]'); if (!can) { can = document.createElement("link"); can.rel = "canonical"; document.head.appendChild(can); }
-    can.href = location.href.split("#")[0];
+    const cu = new URL(location.href); cu.hash = ""; DESIGN_KEYS.forEach((k) => cu.searchParams.delete(k));
+    can.href = cu.href;
   }
   function setJsonLd(p, o) {
     $("#ld")?.remove();
@@ -406,7 +435,7 @@
       <div class="scroll">
         ${cart.map((i, idx) => { const p = byId(i.pid);
           return `<div class="ci"><a class="thumb" href="${pUrl(p.id)}">${thumb(p)}</a>
-            <div class="ci-info"><b>${esc(p.name)}</b><small>${esc(optsText(i))}</small>${i.note ? `<small>📝 ${esc(i.note)}</small>` : ""}${i.ref ? `<small>📎 فيه صورة تصميم</small>` : ""}<span class="price">${fmt(unitOf(i) * i.qty)}</span></div>
+            <div class="ci-info"><b>${esc(p.name)}</b><small>${esc(optsText(i))}</small>${i.note ? `<small>📝 ${esc(i.note)}</small>` : ""}${i.pic ? `<small class="ci-pic"><img src="${esc(i.pic)}" alt=""> صورة تصميمك</small>` : i.ref ? `<small>📎 ابعت صورة التصميم على الواتساب</small>` : ""}<span class="price">${fmt(unitOf(i) * i.qty)}</span></div>
             <div class="qty"><button data-ci="${idx}" data-d="1" aria-label="زوّد" class="${inCart(p.id) >= maxQtyOf(p) ? "max" : ""}">+</button><span>${i.qty}</span><button data-ci="${idx}" data-d="-1" aria-label="قلّل">${i.qty === 1 ? "🗑" : "−"}</button></div></div>`; }).join("")}
         <div class="form"><h4>بيانات الشحن</h4>
           <div class="row2">
@@ -448,7 +477,12 @@
       items: cart.map((i) => ({ ...i, name: byId(i.pid).name, desc: optsText(i), unit: unitOf(i) }))
     };
     const lines = [`🧵 *طلب جديد — Mofed Store*`, `رقم الطلب: *#${order.id}*`, "━━━━━━━━━━"];
-    order.items.forEach((i) => { lines.push(`▪️ *${i.qty}×* ${i.name} — ${fmt(i.unit * i.qty)}`, `   ${i.desc}`); if (i.note) lines.push(`   📝 ${i.note}`); if (i.ref) lines.push(`   📎 هبعت صورة التصميم دلوقتي`); });
+    order.items.forEach((i) => { lines.push(`▪️ *${i.qty}×* ${i.name} — ${fmt(i.unit * i.qty)}`, `   ${i.desc}`); if (i.note) lines.push(`   📝 ${i.note}`); 
+      const ph = photoLink(byId(i.pid)); if (ph) lines.push(`   🖼 صورة المنتج: ${ph}`);
+      lines.push(`   🎨 التصميم المطلوب: ${designLink(i)}`);
+      if (i.pic) lines.push(`   📎 العميل رفع صورة لفكرته، موجودة مع الطلب في لوحة التحكم`);
+      else if (i.ref) lines.push(`   📎 هبعت صورة التصميم دلوقتي`);
+      lines.push(""); });
     lines.push("━━━━━━━━━━", `الشحن (${cust.city}): ${shipFmt(order.shipping)}`, `💰 *الإجمالي: ${fmt(order.total)}*`, `💳 الدفع: ${pay}`, "━━━━━━━━━━",
       `👤 ${cust.name}`, `📞 ${cust.phone}`, `📍 ${cust.city} — ${cust.addr}`, "", `تتبع الطلب: ${new URL("./?track=" + order.id, location.href).href}`);
     const url = `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(lines.join("\n"))}`;
@@ -456,7 +490,7 @@
     lastWa = url;
     window.open(url, "_blank"); // لازم يفتح جوه الضغطة نفسها وإلا المتصفح يمنعه
     openTrack(order.id, order);
-    DB.addOrder(order).catch((e) => { console.error(e); toast("الطلب وصل على الواتساب، بس التتبع مش متاح دلوقتي"); });
+    DB.addOrder(order).catch((e) => { console.error(e); toast(order.items.some((i) => i.pic) ? "الطلب ما اتسجلش عندنا. ابعته على الواتساب ومعاه صورة التصميم" : "الطلب وصل على الواتساب، بس التتبع مش متاح دلوقتي"); });
   }
 
   /* ---------- البحث ---------- */

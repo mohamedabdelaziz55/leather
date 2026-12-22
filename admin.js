@@ -213,7 +213,7 @@
           <b>#${o.id} • ${esc(o.customer?.name)} ${o.status === "new" ? `<span class="pill new">جديد</span>` : ""}</b>
           <small>${new Date(o.createdAt).toLocaleString("ar-EG")} • <span dir="ltr">${esc(o.customer?.phone)}</span> • ${esc(o.customer?.city)} • ${esc(o.pay)}</small>
           <small>📍 ${esc(o.customer?.addr)}</small>
-          <div class="order-items">${(o.items || []).map((i) => `<div><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${esc(i.desc)}${i.note ? " • 📝 " + esc(i.note) : ""}</small></div>`).join("")}</div>
+          <div class="order-items">${(o.items || []).map((i) => orderItem(o, i)).join("")}</div>
           <small style="margin-top:6px"><b style="display:inline;color:var(--cognac)">الإجمالي: ${fmt(o.total || 0)}</b> (شامل شحن ${fmt(o.shipping || 0)})</small>
         </div>
         <div class="side-actions">
@@ -226,6 +226,18 @@
     $("#expOrders").onclick = () => csv(`orders-${today()}.csv`, ["رقم الطلب", "التاريخ", "الحالة", "الاسم", "الموبايل", "المحافظة", "العنوان", "الدفع", "المنتجات", "الشحن", "الإجمالي"],
       DB.orders.map((o) => [o.id, new Date(o.createdAt).toLocaleString("ar-EG"), STATUSES.find((s) => s.id === o.status)?.name, o.customer?.name, o.customer?.phone, o.customer?.city, o.customer?.addr, o.pay,
         (o.items || []).map((i) => `${i.qty}× ${i.name} (${i.desc})`).join(" | "), o.shipping, o.total]));
+  }
+
+  /* الطلب بيكتبه الزبون، فصورة المنتج واللينك بيتجابوا من الكتالوج، وصورته لازم تكون صورة فعلاً */
+  const orderPic = (i) => typeof i.pic === "string" && /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(i.pic) ? i.pic : "";
+  function orderItem(o, i) {
+    const p = DB.all("products").find((x) => x.id === i.pid), ph = photoLink(p), pic = orderPic(i);
+    return `<div class="oi">
+      ${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="افتح صورة المنتج"><img src="${esc(imgUrl(pImgs(p)[0], 160))}" alt="${esc(i.name)}"></a>` : `<span class="noth">${esc(String(i.name || "").slice(0, 2))}</span>`}
+      <section><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${esc(i.desc)}${i.note ? " • 📝 " + esc(i.note) : ""}</small>
+        ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">🎨 شوف التصميم</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
+        ${pic ? `<a class="cpic" href="${pic}" download="${esc(o.id)}-design.jpg" title="نزّل الصورة"><img src="${pic}" alt="صورة العميل"><span>📎 صورة العميل<br><u>نزّلها</u></span></a>` : i.ref ? `<small>📎 العميل هيبعت صورة تصميمه على الواتساب</small>` : ""}
+      </section></div>`;
   }
 
   /* ---------- العملاء ---------- */

@@ -334,6 +334,14 @@ window.nl2br = (s) => esc(s).replace(/\n/g, "<br>");
 window.pImgs = (p) => (p.imgs && p.imgs.length ? p.imgs : p.img ? [p.img] : []);
 /* صور Cloudinary: نطلب مقاس مناسب بدل الصورة الأصلية التقيلة */
 window.imgUrl = (u, w) => (u && /res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(u) && w ? u.replace("/image/upload/", `/image/upload/f_auto,q_auto,c_limit,w_${w}/`) : u || "");
+/* روابط كاملة لصورة المنتج ولتصميم الزبون (نفس الصفحة باختياراته) — للواتساب ولوحة التحكم */
+window.photoLink = (p) => { const u = p && pImgs(p)[0]; return u ? new URL(u, location.href).href : ""; };
+window.DESIGN_KEYS = ["leather", "material", "stitch", "sole", "size", "initials"];
+window.designLink = (i) => {
+  const u = new URL("product.html", location.href); u.searchParams.set("id", i.pid);
+  DESIGN_KEYS.forEach((k) => i[k] && u.searchParams.set(k, i[k]));
+  return u.href;
+};
 window.catShape = (p) => p.shape || DB.all("categories").find((c) => c.id === p.cat)?.shape || "none";
 
 /* العرض الشغال على منتج معين (أكبر خصم) */

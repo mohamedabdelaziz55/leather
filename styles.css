@@ -320,6 +320,8 @@ button { cursor: pointer; background: none; border: 0; }
 #pIni { font-family: var(--en); font-size: 22px; letter-spacing: 6px; text-transform: uppercase; max-width: 180px; text-align: center; }
 textarea.input, .field textarea { min-height: 76px; resize: vertical; }
 .upload { display: flex; align-items: center; gap: 12px; border: 1px dashed var(--cognac); border-radius: 12px; padding: 12px 14px; cursor: pointer; font-size: 14px; color: var(--leather); }
+.ci-pic { display: flex !important; align-items: center; gap: 6px; }
+.ci-pic img { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; }
 .upload img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
 .buy { display: flex; gap: 10px; margin-top: 22px; position: sticky; bottom: 0; background: linear-gradient(0deg, var(--paper) 75%, transparent); padding: 14px 0; z-index: 5; }
 .buy .btn { flex: 1; }
