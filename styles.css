@@ -407,15 +407,23 @@ textarea.input, .field textarea { min-height: 76px; resize: vertical; }
 .logo small { font-family: var(--en); font-style: italic; color: var(--brass-2); }
 
 /* ---------- الأسئلة الشائعة ---------- */
-.faq-h { text-align: center; margin-bottom: 30px; }
-.faq-h p { color: var(--muted); margin-top: 4px; }
-.faq-l { max-width: 760px; margin-inline: auto; display: grid; gap: 16px; }
-.faq-l details { background: var(--card); border: 1.5px solid var(--espresso); border-radius: 12px; box-shadow: -5px 5px 0 var(--espresso); }
-.faq-l summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 17px 20px; font-weight: 600; font-size: 17px; color: var(--espresso); }
+.faq-in { display: grid; grid-template-columns: 1fr 1.8fr; gap: 56px; align-items: start; }
+.faq-h p { color: var(--muted); margin-top: 8px; }
+.faq-l { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 8px 28px; box-shadow: 0 14px 40px #2e1c1212; interpolate-size: allow-keywords; }
+.faq-l details + details { border-top: 1.5px dashed #c9a06680; }
+.faq-l summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0; font-weight: 600; font-size: 17.5px; line-height: 1.5; color: var(--espresso); transition: color .2s; }
 .faq-l summary::-webkit-details-marker { display: none; }
-.faq-l summary svg { flex: none; transition: transform .2s; }
-.faq-l details[open] summary svg { transform: rotate(180deg); }
-.faq-l details p { padding: 0 20px 18px; color: var(--muted); line-height: 1.8; }
+.faq-l summary:hover, .faq-l details[open] summary { color: var(--cognac); }
+.faq-l summary i { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; background: #efe3cf; color: var(--espresso); transition: background .25s, color .25s, transform .25s; }
+.faq-l summary i::before, .faq-l summary i::after { content: ""; position: absolute; inset: 0; margin: auto; width: 12px; height: 2px; border-radius: 2px; background: currentColor; }
+.faq-l summary i::after { transform: rotate(90deg); transition: transform .25s; }
+.faq-l details[open] summary i { background: var(--espresso); color: #fff8ec; }
+.faq-l details[open] summary i::after { transform: rotate(0); }
+.faq-l details::details-content { height: 0; overflow: clip; transition: height .28s ease, content-visibility .28s allow-discrete; }
+.faq-l details[open]::details-content { height: auto; }
+.faq-l details p { padding: 0 0 22px; padding-inline-end: 50px; color: var(--muted); font-size: 15.5px; line-height: 1.9; }
+@media (max-width: 900px) { .faq-in { grid-template-columns: 1fr; gap: 24px; } .faq-l { padding: 4px 18px; border-radius: 16px; } .faq-l summary { font-size: 16.5px; padding: 17px 0; } .faq-l details p { padding-inline-end: 0; } }
+@media (prefers-reduced-motion: reduce) { .faq-l details::details-content, .faq-l summary i, .faq-l summary i::after { transition: none; } }
 
 /* ---------- زرار الواتساب العائم ---------- */
 .wa-fab { text-decoration: none; position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 45; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 99px; background: #128c4b; color: #fff; font-weight: 600; font-size: 15px; box-shadow: 0 6px 20px #0004; }

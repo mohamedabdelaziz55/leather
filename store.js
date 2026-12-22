@@ -199,9 +199,9 @@
       ${cu.title ? `<section class="sec"><div class="wrap"><div class="custom reveal">${cu.img ? `<img src="${esc(imgUrl(cu.img, 1400))}" alt="" loading="lazy">` : ""}
         <div class="custom-in"><span class="mono">M · S</span><h2>${esc(cu.title)}</h2>${cu.text ? `<p>${nl2br(cu.text)}</p>` : ""}${cu.btn ? `<a class="btn gold" href="custom.html">${esc(cu.btn)}</a>` : ""}</div></div></div></section>` : ""}
 
-      ${fq.title && faqs.length ? `<section class="sec faq" id="faq"><div class="wrap">
-        <div class="faq-h"><h2 class="title">${esc(fq.title)}</h2>${fq.text ? `<p>${esc(fq.text)}</p>` : ""}</div>
-        <div class="faq-l">${faqs.map((x) => `<details><summary><span>${esc(x.q)}</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><p>${nl2br(x.a)}</p></details>`).join("")}</div></div></section>` : ""}`;
+      ${fq.title && faqs.length ? `<section class="sec faq" id="faq"><div class="wrap faq-in">
+        <div class="faq-h reveal"><span class="eyebrow">FAQ</span><h2 class="title">${esc(fq.title)}</h2>${fq.text ? `<p>${esc(fq.text)}</p>` : ""}</div>
+        <div class="faq-l reveal">${faqs.map((x, i) => `<details name="faq" ${i ? "" : "open"}><summary><span>${esc(x.q)}</span><i aria-hidden="true"></i></summary><p>${nl2br(x.a)}</p></details>`).join("")}</div></div></section>` : ""}`;
   }
 
   /* =========================================================
