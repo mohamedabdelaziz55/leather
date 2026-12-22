@@ -13,7 +13,6 @@
     try { await p; if (ok) toast(ok); return true; }
     catch (e) { console.error(e); toast(e?.code === "permission-denied" ? "الحساب ده مش مسموحله يعدّل" : "ما اتحفظش، اتأكد من النت وجرّب تاني"); render(); return false; }
   };
-  const SHAPES = [["bag", "شنطة"], ["wallet", "محفظة"], ["case", "جراب موبايل"], ["keychain", "ميدالية"], ["none", "من غير معاينة"]];
 
   /* =========================================================
      Cloudinary: رفع ومسح الصور
@@ -332,7 +331,6 @@
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn sm" id="pUp" data-multi="1">+ ارفع صور</button>
             <input class="input" id="pUrl" dir="ltr" placeholder="أو الصق رابط صورة واضغط إضافة" style="flex:1;min-width:180px;min-height:38px"><button type="button" class="btn sm ghost" id="pUrlAdd">إضافة</button></div></div>
         <label class="field"><span>المقاسات (اختياري، افصل بفاصلة)</span><input name="sizes" value="${orig.sizes ? esc(orig.sizes.join(", ")) : ""}" placeholder="مثلاً: صغير، وسط، كبير"></label>
-        <label class="field"><span>شكل المعاينة "تصميمك"</span><select name="shape"><option value="">زي القسم</option>${SHAPES.map(([v, n]) => `<option value="${v}" ${orig.shape === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
         <label class="chk"><span class="switch"><input type="checkbox" name="best" ${orig.best ? "checked" : ""}><span></span></span> يظهر في "الأكثر طلباً"</label>
         <button class="btn block">حفظ</button>
@@ -352,7 +350,7 @@
       const sizes = String(f.get("sizes")).split(/[,،]+/).map((s) => s.trim()).filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
       const row = { ...orig, name: f.get("name").trim(), cat: f.get("cat"), price: +f.get("price"), desc: f.get("desc").trim(), imgs: [...imgs], sizes: sizes.length ? sizes : null, best: !!f.get("best"), on: !!f.get("on") };
       delete row.max; if (+f.get("max") > 0) row.max = +f.get("max");
-      delete row.img; delete row.shape; if (f.get("shape")) row.shape = f.get("shape");
+      delete row.img;
       const removed = pImgs(orig).filter((u) => !imgs.includes(u));
       busy(e.target);
       if (await run(DB.save("products", row), "اتحفظ ✓ وظهر في المتجر")) { const up = pending; pending = []; closeSheet(true); render(); cleanup([...removed, ...up.filter((u) => !imgs.includes(u))]); }
@@ -380,7 +378,6 @@
         <label class="field"><span>اسم القسم *</span><input name="name" value="${esc(orig.name)}" required></label>
         <label class="field"><span>وصف قصير (بيظهر في صفحة القسم)</span><textarea name="desc" rows="2">${esc(orig.desc)}</textarea></label>
         ${imgField("img", orig.img, "صورة القسم")}
-        <label class="field"><span>شكل المعاينة "تصميمك" لمنتجات القسم</span><select name="shape">${SHAPES.map(([v, n]) => `<option value="${v}" ${orig.shape === v ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
         <button class="btn block">حفظ</button>
         ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del-cat="${orig.id}">${count ? `حذف القسم (فيه ${count} منتج)` : "حذف القسم"}</button>` : ""}
@@ -388,7 +385,7 @@
     wireImgFields($("#cf"));
     $("#cf").onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
-      const row = { ...orig, name: f.get("name").trim(), desc: f.get("desc").trim(), img: f.get("img").trim(), shape: f.get("shape"), on: !!f.get("on") };
+      const row = { ...orig, name: f.get("name").trim(), desc: f.get("desc").trim(), img: f.get("img").trim(), on: !!f.get("on") };
       busy(e.target);
       if (await run(DB.save("categories", row), "القسم اتحفظ ✓")) { const up = pending; pending = []; closeSheet(true); render(); cleanup([orig.img, ...up].filter((u) => u && u !== row.img)); }
     };
