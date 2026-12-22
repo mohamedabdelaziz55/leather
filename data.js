@@ -18,6 +18,7 @@ const SEED = {
   schema: SCHEMA,
   settings: {
     whatsapp: "201201615167",
+    keepDays: 30, // فكّرني أمسح الطلبات اللي خلصت بعد كام يوم (0 = لأ)
     phone: "01003385644",
     area: "باكوس، الإسكندرية",
     engravePrice: 150,
@@ -248,41 +249,112 @@ window.DB = {
     this.catalogMissing = false;
   },
 
-  /* ---------- الطلبات ---------- */
+  /* ---------- الطلبات ----------
+     لوحة التحكم مش بتحمّل كل الطلبات: بتتابع لايف اللي لسه ما خلصش + طلبات النهارده،
+     والأقدم بيتحمّل 50 في المرة. الأعداد بتيجي من count من غير تحميل الطلبات نفسها. */
+  more: false,      // لسه في طلبات أقدم ما اتحمّلتش
+  counts: null,     // { done, cancelled, old } — old = طلبات مقفولة أقدم من مدة الاحتفاظ
+  _open: new Map(), _today: new Map(), _old: new Map(), _pics: {},
+
   async addOrder(o) {
     if (this.mode === "local") { this.orders = [o, ...this._ls("orders")]; return this._lsSet("orders", this.orders); }
-    const b = this._F.writeBatch(this._db);
-    b.set(this._ref("orders", o.id), o);
-    b.set(this._ref("track", o.id), { status: o.status, createdAt: o.createdAt, total: o.total });
-    await b.commit();
+    /* صور الزبون في مستند لوحدها (pics/{id}) عشان قايمة الطلبات تفضل خفيفة */
+    const pics = {}, light = { ...o, items: o.items.map((i, n) => { if (!i.pic) return i; const { pic, ...rest } = i; pics[n] = pic; return { ...rest, hasPic: true }; }) };
+    const has = Object.keys(pics).length > 0;
+    const commit = (order, p) => {
+      const b = this._F.writeBatch(this._db);
+      b.set(this._ref("orders", o.id), order);
+      b.set(this._ref("track", o.id), { status: o.status, createdAt: o.createdAt, total: o.total });
+      if (p) b.set(this._ref("pics", o.id), { p });
+      return b.commit();
+    };
+    try { await commit(light, has ? pics : null); }
+    catch (e) { if (!has || e?.code !== "permission-denied") throw e; await commit(o); } // قواعد قديمة من غير pics: الصورة جوه الطلب
   },
+  async getPics(id) { return (this._pics[id] ??= (await this._F.getDoc(this._ref("pics", id))).data()?.p || {}); },
   async getTrack(id) {
     if (this.mode === "local") { const o = this._ls("orders").find((x) => x.id === id); return o ? { status: o.status, createdAt: o.createdAt, total: o.total } : null; }
     const s = await this._F.getDoc(this._ref("track", id));
     return s.exists() ? s.data() : null;
   },
+
+  _merge() { this.orders = [...new Map([...this._old, ...this._today, ...this._open]).values()].sort((a, b) => b.createdAt - a.createdAt); },
+  _cutoff() { const d = +this.all("settings").keepDays; return d > 0 ? Date.now() - d * 864e5 : 0; },
   /* الأدمن: الطلبات الجديدة بتظهر لوحدها من غير refresh */
   watchOrders(cb, onErr) {
-    if (this.mode === "local") { this.orders = this._ls("orders"); return cb(); }
-    const F = this._F, q = F.query(F.collection(this._db, "orders"), F.orderBy("createdAt", "desc"), F.limit(1000));
+    this._cb = cb;
+    if (this.mode === "local") { this.orders = this._ls("orders"); return this.refreshCounts().then(cb); }
+    const F = this._F, col = F.collection(this._db, "orders"), day = new Date().setHours(0, 0, 0, 0), ready = new Set();
     this._unwatch?.();
-    this._unwatch = F.onSnapshot(q, (s) => { this.orders = s.docs.map((d) => d.data()); cb(); }, onErr);
+    this._open = new Map(); this._today = new Map(); this._old = new Map(); this._last = null; this.more = true;
+    const sub = (key, q) => F.onSnapshot(q, (s) => {
+      this[key] = new Map(s.docs.map((d) => [d.id, d.data()]));
+      ready.add(key); if (ready.size < 2) return; // نستنى الاتنين عشان ما نعتبرش طلب قديم "جديد"
+      if (key === "_open") s.docChanges().filter((c) => c.type === "removed").forEach((c) => this._settle(c.doc.id));
+      this._merge(); cb(); this._countSoon();
+    }, onErr);
+    const subs = [sub("_open", F.query(col, F.where("status", "in", OPEN_STATUSES))), sub("_today", F.query(col, F.where("createdAt", ">=", day)))];
+    this._unwatch = () => { subs.forEach((u) => u()); clearTimeout(this._ct); };
+    this._olderBase = F.query(col, F.where("createdAt", "<", day), F.orderBy("createdAt", "desc"));
+    this.loadOlder().then(cb, onErr);
   },
+  /* طلب خرج من المفتوحة (خلص / اتلغى / اتمسح): هات آخر نسخة منه */
+  async _settle(id) {
+    try { const s = await this._F.getDoc(this._ref("orders", id)); s.exists() ? this._old.set(id, s.data()) : this._old.delete(id); this._merge(); this._cb?.(); }
+    catch (e) { console.error(e); }
+  },
+  async loadOlder(n = 50) {
+    if (!this.more) return;
+    const F = this._F, s = await F.getDocs(F.query(this._olderBase, ...(this._last ? [F.startAfter(this._last)] : []), F.limit(n)));
+    s.docs.forEach((d) => this._old.set(d.id, d.data()));
+    this._last = s.docs.at(-1) || this._last; this.more = s.size === n;
+    this._merge();
+  },
+  async loadAll() { while (this.more) await this.loadOlder(500); },
+  _countSoon() { clearTimeout(this._ct); this._ct = setTimeout(() => this.refreshCounts().then(() => this._cb?.(), console.error), 500); },
+  async refreshCounts() {
+    const cut = this._cutoff(), closed = (o) => !OPEN_STATUSES.includes(o.status);
+    if (this.mode === "local") {
+      const n = (f) => this.orders.filter(f).length;
+      this.counts = { done: n((o) => o.status === "delivered"), cancelled: n((o) => o.status === "cancelled"), old: n((o) => closed(o) && o.createdAt < cut) };
+      return;
+    }
+    const F = this._F, col = F.collection(this._db, "orders"), cnt = async (...w) => (await F.getCountFromServer(F.query(col, F.where(...w)))).data().count;
+    const [done, cancelled, before] = await Promise.all([cnt("status", "==", "delivered"), cnt("status", "==", "cancelled"), cut ? cnt("createdAt", "<", cut) : 0]);
+    this.counts = { done, cancelled, old: Math.max(0, before - [...this._open.values()].filter((o) => o.createdAt < cut).length) };
+  },
+  /* طلبات خلصت أو اتلغت وأقدم من مدة الاحتفاظ. المفتوحة عمرها ما بتدخل هنا */
+  async staleOrders() {
+    const cut = this._cutoff(); if (!cut) return [];
+    const rows = this.mode === "local" ? this.orders.filter((o) => o.createdAt < cut)
+      : (await this._F.getDocs(this._F.query(this._F.collection(this._db, "orders"), this._F.where("createdAt", "<", cut)))).docs.map((d) => d.data());
+    return rows.filter((o) => !OPEN_STATUSES.includes(o.status)).sort((a, b) => a.createdAt - b.createdAt);
+  },
+  async deleteOrders(list) {
+    if (this.mode === "local") { const ids = new Set(list.map((o) => o.id)); this.orders = this.orders.filter((x) => !ids.has(x.id)); this._lsSet("orders", this.orders); return this.refreshCounts(); }
+    for (let i = 0; i < list.length; i += 150) { // الدفعة أقصاها 500 عملية
+      const part = list.slice(i, i + 150), b = this._F.writeBatch(this._db);
+      part.forEach((o) => {
+        b.delete(this._ref("orders", o.id)); b.delete(this._ref("track", o.id));
+        if ((o.items || []).some((x) => x.hasPic)) b.delete(this._ref("pics", o.id));
+      });
+      await b.commit();
+      part.forEach((o) => { this._old.delete(o.id); this._today.delete(o.id); this._open.delete(o.id); delete this._pics[o.id]; });
+      this._merge();
+    }
+    await this.refreshCounts().catch(console.error);
+  },
+  async deleteOrder(id) { return this.deleteOrders([this.orders.find((x) => x.id === id) || { id }]); },
   async setOrderStatus(id, status) {
-    const o = this.orders.find((x) => x.id === id); if (o) o.status = status;
-    if (this.mode === "local") return this._lsSet("orders", this.orders);
+    const o = this.orders.find((x) => x.id === id);
+    if (this.mode === "local") { if (o) o.status = status; this._lsSet("orders", this.orders); return this.refreshCounts(); }
+    const before = this._old.get(id);
+    if (o) this._old.set(id, { ...o, status });
     const b = this._F.writeBatch(this._db);
     b.update(this._ref("orders", id), { status });
     b.update(this._ref("track", id), { status });
-    await b.commit();
-  },
-  async deleteOrder(id) {
-    this.orders = this.orders.filter((x) => x.id !== id);
-    if (this.mode === "local") return this._lsSet("orders", this.orders);
-    const b = this._F.writeBatch(this._db);
-    b.delete(this._ref("orders", id));
-    b.delete(this._ref("track", id));
-    await b.commit();
+    try { await b.commit(); } catch (e) { before ? this._old.set(id, before) : this._old.delete(id); this._merge(); throw e; }
+    this._merge(); this._countSoon();
   },
 
   /* ---------- بيانات خاصة بالأدمن (مفاتيح Cloudinary) ---------- */
@@ -371,6 +443,7 @@ window.ORDER_GROUPS = [
   { id: "done", name: "خلصت", icon: "🎉", has: ["delivered"] },
   { id: "cancelled", name: "ملغية", icon: "❌", has: ["cancelled"] }
 ];
+window.OPEN_STATUSES = ORDER_GROUPS.filter((g) => g.id === "new" || g.id === "work").flatMap((g) => g.has);
 window.groupOf = (o) => ORDER_GROUPS.find((g) => g.has.includes(o.status)) || ORDER_GROUPS[0];
 
 window.SOCIALS = {

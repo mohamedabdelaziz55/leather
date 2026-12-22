@@ -221,33 +221,54 @@
       </footer></article>`;
   }
   function orders() {
-    const all = DB.orders, inG = (g) => all.filter((o) => groupOf(o).id === g);
+    const all = DB.orders, k = DB.counts, inG = (g) => all.filter((o) => groupOf(o).id === g);
     /* oFilter: "all" أو مجموعة "g:work" أو حالة بعينها "sewing" */
     const list = oFilter === "all" ? all : oFilter.startsWith("g:") ? inG(oFilter.slice(2)) : all.filter((o) => o.status === oFilter);
     const cur = oFilter === "all" ? "all" : oFilter.startsWith("g:") ? oFilter.slice(2) : groupOf({ status: oFilter }).id;
     const td = all.filter((o) => new Date(o.createdAt).toDateString() === new Date().toDateString() && o.status !== "cancelled");
+    /* المفتوحة محمّلة كلها، واللي خلص والملغي عددهم من السيرفر */
+    const num = (id) => id === "all" ? ["new", "work", "done", "cancelled"].reduce((a, g) => a + num(g), 0) : k && id in k ? k[id] : inG(id).length;
+    const older = DB.more && ["all", "done", "cancelled"].includes(cur);
     const work = ORDER_GROUPS.find((g) => g.id === "work");
     shell(`<div class="ohead"><div><h2>الطلبات</h2><p>النهارده: ${td.length} طلب · ${fmt(td.reduce((a, o) => a + (o.total || 0), 0))}</p></div>
         <button class="olink" id="expOrders">تنزيل Excel</button></div>
-      <div class="oseg" role="group" aria-label="حالات الطلبات">${[{ id: "all", name: "الكل" }, ...ORDER_GROUPS].map((g) => `<button data-og="${g.id === "all" ? "all" : "g:" + g.id}" class="g-${g.id} ${cur === g.id ? "on" : ""}" aria-pressed="${cur === g.id}"><b>${g.id === "all" ? all.length : inG(g.id).length}</b><span>${g.name}</span></button>`).join("")}</div>
+      ${k?.old ? `<div class="oclean"><div><b>${k.old} طلب خلصوا أو اتلغوا من أكتر من ${keepName(+DB.all("settings").keepDays)}</b><small>هننزّلك ملف Excel فيهم الأول، وبعدها نسألك قبل المسح. اللي لسه ما خلصش مش بيتمسح.</small></div><button class="btn sm" id="cleanOld">نزّلهم وامسحهم</button></div>` : ""}
+      <div class="oseg" role="group" aria-label="حالات الطلبات">${[{ id: "all", name: "الكل" }, ...ORDER_GROUPS].map((g) => `<button data-og="${g.id === "all" ? "all" : "g:" + g.id}" class="g-${g.id} ${cur === g.id ? "on" : ""}" aria-pressed="${cur === g.id}"><b>${num(g.id)}</b><span>${g.name}</span></button>`).join("")}</div>
       ${cur === "work" ? `<div class="osub">${[["g:work", "كلهم"], ...work.has.map((id) => [id, STATUSES.find((s) => s.id === id).name])].map(([v, n]) => `<button data-og="${v}" class="${oFilter === v ? "on" : ""}">${n}${v === "g:work" ? "" : ` (${all.filter((o) => o.status === v).length})`}</button>`).join("")}</div>` : ""}
-      ${list.length ? `<div class="olist">${list.map(orderCard).join("")}</div>` : `<div class="panel"><div class="empty-s">${all.length ? "مفيش طلبات هنا دلوقتي." : "لسه مفيش طلبات. أول ما حد يطلب من المتجر هيظهر هنا على طول."}</div></div>`}`);
+      ${list.length ? `<div class="olist">${list.map(orderCard).join("")}</div>` : `<div class="panel"><div class="empty-s">${older && num(cur) ? "الطلبات دي أقدم من اللي متحمّل. دوس الزرار تحت." : num("all") ? "مفيش طلبات هنا دلوقتي." : "لسه مفيش طلبات. أول ما حد يطلب من المتجر هيظهر هنا على طول."}</div></div>`}
+      ${older ? `<button class="btn ghost block omore" id="oMore">حمّل طلبات أقدم</button>` : ""}`);
+    if ($("#oMore")) $("#oMore").onclick = async (e) => { e.target.disabled = true; e.target.textContent = "بيتحمّل…"; await run(DB.loadOlder()); render(); };
+    if ($("#cleanOld")) $("#cleanOld").onclick = cleanOld;
     $$("[data-og]").forEach((b) => (b.onclick = () => { oFilter = b.dataset.og; render(); }));
     $$("[data-next]").forEach((b) => (b.onclick = async () => { b.disabled = true; if (await run(DB.setOrderStatus(b.dataset.next, b.dataset.to), "الحالة اتحدثت ✓")) render(); else b.disabled = false; }));
-    $("#expOrders").onclick = () => csv(`orders-${today()}.csv`, ["رقم الطلب", "التاريخ", "الحالة", "الاسم", "الموبايل", "المحافظة", "العنوان", "الدفع", "المنتجات", "الشحن", "الإجمالي"],
-      DB.orders.map((o) => [o.id, new Date(o.createdAt).toLocaleString("ar-EG"), STATUSES.find((s) => s.id === o.status)?.name, o.customer?.name, o.customer?.phone, o.customer?.city, o.customer?.addr, o.pay,
+    $("#expOrders").onclick = async (e) => { e.target.disabled = true; if (await run(DB.loadAll())) { ordersCsv(DB.orders, `orders-${today()}.csv`); render(); } };
+  }
+  const KEEP = [[30, "شهر"], [60, "شهرين"], [90, "3 شهور"], [180, "6 شهور"], [0, "ما تفكّرنيش"]];
+  const keepName = (d) => KEEP.find(([n]) => n === d)?.[1] || d + " يوم";
+  async function cleanOld(e) {
+    e.target.disabled = true; e.target.textContent = "بيتجهّز…";
+    let list; if (!await run(DB.staleOrders().then((l) => (list = l)))) return;
+    if (!list.length) return render();
+    ordersCsv(list, `mofed-old-orders-${today()}.csv`);
+    await new Promise((r) => setTimeout(r, 600)); // سيب التنزيل يبدأ قبل السؤال
+    if (!confirm(`نزل ملف Excel فيه ${list.length} طلب. اتأكد إنه عندك الأول.\n\nنمسح الـ ${list.length} طلب دول نهائياً؟ بيانات عملائهم وصورهم ولينكات التتبع هتتمسح معاهم، ومش هترجع.`)) return render();
+    await run(DB.deleteOrders(list), `اتمسح ${list.length} طلب ✓`); render();
+  }
+  function ordersCsv(list, name) {
+    csv(name, ["رقم الطلب", "التاريخ", "الحالة", "الاسم", "الموبايل", "المحافظة", "العنوان", "الدفع", "المنتجات", "الشحن", "الإجمالي"],
+      list.map((o) => [o.id, new Date(o.createdAt).toLocaleString("ar-EG"), STATUSES.find((s) => s.id === o.status)?.name, o.customer?.name, o.customer?.phone, o.customer?.city, o.customer?.addr, o.pay,
         (o.items || []).map((i) => `${i.qty}× ${i.name} (${i.desc})`).join(" | "), o.shipping, o.total]));
   }
 
   /* الطلب بيكتبه الزبون، فصورة المنتج واللينك بيتجابوا من الكتالوج، وصورته لازم تكون صورة فعلاً */
-  const orderPic = (i) => typeof i.pic === "string" && /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(i.pic) ? i.pic : "";
+  const orderPic = (u) => typeof u === "string" && /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(u) ? u : "";
   function orderItem(o, i) {
-    const p = DB.all("products").find((x) => x.id === i.pid), ph = photoLink(p), pic = orderPic(i);
+    const p = DB.all("products").find((x) => x.id === i.pid), ph = photoLink(p), n = o.items.indexOf(i), pic = orderPic(i.pic || DB._pics[o.id]?.[n]);
     return `<div class="oi">
       ${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="افتح صورة المنتج"><img src="${esc(imgUrl(pImgs(p)[0], 160))}" alt="${esc(i.name)}"></a>` : `<span class="noth">${esc(String(i.name || "").slice(0, 2))}</span>`}
       <section><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${esc(i.desc)}${i.note ? " • 📝 " + esc(i.note) : ""}</small>
         ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">شوف التصميم</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
-        ${pic ? `<a class="cpic" href="${pic}" download="${esc(o.id)}-design.jpg" title="نزّل الصورة"><img src="${pic}" alt="صورة العميل"><span>📎 صورة العميل<br><u>نزّلها</u></span></a>` : i.ref ? `<small>📎 العميل هيبعت صورة تصميمه على الواتساب</small>` : ""}
+        ${pic ? `<a class="cpic" href="${pic}" download="${esc(o.id)}-design.jpg" title="نزّل الصورة"><img src="${pic}" alt="صورة العميل"><span>📎 صورة العميل<br><u>نزّلها</u></span></a>` : i.hasPic ? `<button class="olink opic" data-pic="${esc(o.id)}">📎 شوف صورة العميل</button>` : i.ref ? `<small>📎 العميل هيبعت صورة تصميمه على الواتساب</small>` : ""}
       </section></div>`;
   }
 
@@ -265,18 +286,21 @@
   function customers() {
     const list = customersList();
     shell(`<div class="panel"><div class="panel-h"><h2>العملاء (${list.length})</h2><button class="btn sm ghost" id="expCust">⬇ تحميل Excel</button></div>
+      <p class="hint">القايمة دي بتتجمع لوحدها من الطلبات، ولو طلبات العميل كلها اتمسحت بيختفي منها.${DB.more ? ` دول عملاء آخر الطلبات بس. <button class="olink" id="custAll">حمّل الكل</button>` : ""}</p>
       ${list.length ? `<div class="table"><table><thead><tr><th>الاسم</th><th>الموبايل</th><th>المحافظة</th><th>الطلبات</th><th>إجمالي المشتريات</th><th>آخر طلب</th><th></th></tr></thead><tbody>
         ${list.map((c) => `<tr><td><b>${esc(c.name)}</b><small>${esc(c.addr)}</small></td><td dir="ltr">${esc(c.phone)}</td><td>${esc(c.city)}</td><td>${c.orders}</td><td>${fmt(c.total)}</td><td>${new Date(c.last).toLocaleDateString("ar-EG")}</td>
           <td><a class="btn sm wa" target="_blank" rel="noopener" href="${waLink(c.phone, `أهلاً ${c.name} 👋`)}">واتساب</a></td></tr>`).join("")}
       </tbody></table></div>` : `<div class="empty-s">بيانات العملاء بتتجمع لوحدها من الطلبات.</div>`}
     </div>`);
-    $("#expCust").onclick = () => csv(`customers-${today()}.csv`, ["الاسم", "الموبايل", "المحافظة", "العنوان", "عدد الطلبات", "إجمالي المشتريات", "أول طلب", "آخر طلب"],
-      list.map((c) => [c.name, c.phone, c.city, c.addr, c.orders, c.total, new Date(c.first).toLocaleDateString("ar-EG"), new Date(c.last).toLocaleDateString("ar-EG")]));
+    if ($("#custAll")) $("#custAll").onclick = async (e) => { e.target.disabled = true; await run(DB.loadAll()); render(); };
+    $("#expCust").onclick = async (e) => { e.target.disabled = true; if (!await run(DB.loadAll())) return; const list = customersList(); csv(`customers-${today()}.csv`, ["الاسم", "الموبايل", "المحافظة", "العنوان", "عدد الطلبات", "إجمالي المشتريات", "أول طلب", "آخر طلب"],
+      list.map((c) => [c.name, c.phone, c.city, c.addr, c.orders, c.total, new Date(c.first).toLocaleDateString("ar-EG"), new Date(c.last).toLocaleDateString("ar-EG")])); render(); };
   }
   const today = () => new Date().toISOString().slice(0, 10);
   /* ملف CSV بيفتح في Excel بالعربي صح */
   function csv(name, head, rows) {
-    const cell = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    /* نص الزبون اللي يبدأ بـ = أو + ممكن Excel ينفّذه كمعادلة، فبنحط قبله ' */
+    const cell = (v) => { const s = typeof v === "string" && /^[=+\-@\t]/.test(v) ? "'" + v : String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const text = "\uFEFF" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })); a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -565,6 +589,7 @@
           <label class="field"><span>مدة التنفيذ</span><input name="makingDays" value="${esc(s.makingDays)}" placeholder="7–10 أيام"></label>
           <label class="field"><span>أقصى عدد المبدئي للمنتج الجديد</span><input name="maxQty" type="number" min="1" step="1" value="${esc(s.maxQty)}" required></label>
         </div>
+        <label class="field"><span>فكّرني أمسح الطلبات اللي خلصت أو اتلغت بعد</span><select name="keepDays">${KEEP.map(([d, n]) => `<option value="${d}" ${+s.keepDays === d ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         <div class="cblock"><h3>صفحات السوشيال ميديا (بتظهر في الفوتر)</h3><div id="socRows">
           ${[...soc, {}].map((x, i) => socRow(x, i, types)).join("")}</div>
           <button type="button" class="btn sm ghost" id="addSoc">+ صفحة كمان</button></div>
@@ -590,9 +615,9 @@
       const social = $$("#socRows .soc").map((r) => ({ type: $("select", r).value, url: $("input", r).value.trim() })).filter((x) => x.url);
       if (social.some((x) => !/^https?:\/\//.test(x.url))) return toast("روابط السوشيال لازم تبدأ بـ https://");
       const n = { ...s, whatsapp: wa, phone: f.get("phone").trim(), area: f.get("area").trim(),
-        engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), makingDays: f.get("makingDays").trim(), maxQty: +f.get("maxQty") || 5, social };
+        engravePrice: f.get("engravePrice") === "" ? "" : +f.get("engravePrice"), makingDays: f.get("makingDays").trim(), maxQty: +f.get("maxQty") || 5, keepDays: +f.get("keepDays"), social };
       busy(e.target);
-      if (await run(DB.setAll("settings", n), "الإعدادات اتحفظت ✓")) render();
+      if (await run(DB.setAll("settings", n), "الإعدادات اتحفظت ✓")) { DB.refreshCounts().catch(console.error); render(); }
     };
     $("#cldf").onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
@@ -648,6 +673,7 @@
       return;
     }
     if (g("[data-del-offer]")) { if (confirm("حذف العرض؟") && await run(DB.remove("offers", g("[data-del-offer]").dataset.delOffer), "اتحذف")) { closeSheet(false); render(); } return; }
+    if (g("[data-pic]")) { const b = g("[data-pic]"); b.disabled = true; b.textContent = "بتتحمّل…"; await run(DB.getPics(b.dataset.pic)); return render(); }
     if (g("[data-del-order]")) { const id = g("[data-del-order]").dataset.delOrder; if (confirm(`حذف الطلب #${id} نهائياً؟`) && await run(DB.deleteOrder(id), "الطلب اتحذف")) render(); return; }
     if (g("[data-del-opt]")) { const b = g("[data-del-opt]"), k = b.dataset.delOpt; if (DB.all(k).length <= 1) return toast("لازم يفضل واحد على الأقل"); if (confirm("حذف؟") && await run(DB.setAll(k, DB.all(k).filter((x) => x.id !== b.dataset.id)), "اتحذف")) render(); return; }
     if (!fb && g("#reset")) { if (confirm("هيمسح كل التعديلات والطلبات ويرجّع بيانات الديمو. متأكد؟")) { DB.reset(); toast("رجعت بيانات الديمو"); render(); } }
