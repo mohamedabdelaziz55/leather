@@ -71,7 +71,7 @@ const SEED = {
       img: PH("cardholder-watch.jpg"),
       btn: "ابدأ تفصيل قطعتك"
     },
-    footer: "جلد طبيعي،\nصُنع يدوياً... على ذوقك الخاص"
+    footer: "جلد طبيعي، صُنع يدوياً... على ذوقك الخاص"
   },
   categories: [
     { id: "bags", name: "شنط", desc: "شنط يد وكتف وضهر من جلد طبيعي.", img: PH("bag-tote.jpg"), shape: "bag", on: true },
@@ -143,7 +143,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /* تحديث كلام وصور الواجهة (ديسمبر 2026): أي جزء لسه على القيمة المبدئية القديمة بياخد الجديدة،
    وأي حاجة اتعدّلت من لوحة التحكم بتفضل زي ما هي. بعد أول حفظ من الداشبورد مابيشتغلش تاني (v). */
-const CONTENT_V = 3;
+const CONTENT_V = 4;
 const OLD_CONTENT = {
   hero: {
     eyebrow: "Hand Made Leather • إسكندرية",
@@ -162,7 +162,7 @@ const OLD_CONTENT = {
 function upgradeContent(c) {
   if (!c || (c.v || 0) >= CONTENT_V) return c;
   const n = clone(c), now = SEED.content;
-  if (n.footer === "شغل جلد طبيعي يدوي من إسكندرية. كل قطعة بتتعمل مخصوص ليك.") n.footer = now.footer;
+  if (n.footer === "شغل جلد طبيعي يدوي من إسكندرية. كل قطعة بتتعمل مخصوص ليك." || n.footer === "جلد طبيعي،\nصُنع يدوياً... على ذوقك الخاص") n.footer = now.footer;
   if (n.custom?.text === "ضيف حروف اسمك أو اسم حد بتحبه على أي قطعة، وخليها هدية مالهاش زي.") n.custom.text = now.custom.text;
   if (n.custom?.btn === "اختار قطعتك") n.custom.btn = now.custom.btn;
   n.v ??= 0;
