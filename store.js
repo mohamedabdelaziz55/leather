@@ -416,16 +416,16 @@
       d.addEventListener("close", () => { document.body.classList.remove("lock"); if (zoomPushed) { zoomPushed = false; history.back(); } });
       addEventListener("popstate", () => { zoomPushed = false; if (d.open) d.close(); });
     }
-    d.innerHTML = `<div class="z-strip" dir="ltr">${im.map((u, i) => `<figure><img src="${esc(imgUrl(u, 1200))}" alt="${esc(p.name)} — صورة ${i + 1}"></figure>`).join("")}</div>
+    d.innerHTML = `<div class="z-strip">${im.map((u, i) => `<figure><img src="${esc(imgUrl(u, 1200))}" alt="${esc(p.name)} — صورة ${i + 1}"></figure>`).join("")}</div>
       <button class="z-x" data-zx aria-label="قفل">✕</button>
-      ${im.length > 1 ? `<button class="z-nav prev" data-zn="-1" aria-label="الصورة اللي قبلها">‹</button><button class="z-nav next" data-zn="1" aria-label="الصورة اللي بعدها">›</button><span class="z-n" dir="ltr"></span>` : ""}`;
+      ${im.length > 1 ? `<button class="z-nav prev" data-zn="-1" aria-label="الصورة اللي قبلها">›</button><button class="z-nav next" data-zn="1" aria-label="الصورة اللي بعدها">‹</button><span class="z-n" dir="ltr"></span>` : ""}`;
     /* بتفتح فوراً بنفس نسخة الصفحة، وعلى الكمبيوتر بتتبدّل بنسخة أدق عشان التكبير */
     if (matchMedia("(hover: hover)").matches) $$(".z-strip img", d).forEach((el, i) => { const hd = new Image(); hd.onload = () => (el.src = hd.src); hd.src = imgUrl(im[i], 1800); });
-    const strip = $(".z-strip", d), now = () => Math.round(strip.scrollLeft / (strip.clientWidth || 1));
+    const strip = $(".z-strip", d), now = () => stageAt(strip);
     const mark = () => { const n = now(); if ($(".z-n", d)) $(".z-n", d).textContent = `${n + 1} / ${im.length}`; $$(".z-nav", d).forEach((b) => (b.disabled = +b.dataset.zn < 0 ? n <= 0 : n >= im.length - 1)); };
-    const go = (s) => { $$(".big", d).forEach((x) => x.classList.remove("big")); strip.scrollTo({ left: (now() + s) * strip.clientWidth, behavior: "smooth" }); };
+    const go = (s) => { $$(".big", d).forEach((x) => x.classList.remove("big")); strip.scrollTo({ left: -(now() + s) * strip.clientWidth, behavior: "smooth" }); };
     strip.onscroll = mark;
-    d.onkeydown = (e) => { if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); };
+    d.onkeydown = (e) => { if (e.key === "ArrowLeft") go(1); if (e.key === "ArrowRight") go(-1); };
     const aim = (e, img) => { const r = img.parentElement.getBoundingClientRect(); img.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`; };
     strip.onmousemove = (e) => { const b = $(".big", strip); if (b) aim(e, b); };
     d.onclick = (e) => {
@@ -435,8 +435,33 @@
     };
     d.showModal(); document.body.classList.add("lock");
     history.pushState({ zoom: 1 }, ""); zoomPushed = true;
-    strip.scrollLeft = at * strip.clientWidth; mark();
+    strip.scrollLeft = -at * strip.clientWidth; mark();
   }
+  /* صور المنتج جنب بعض وبتتقلّب بالسحب، وآخرها "تصميمك". بتترسم مرة واحدة، وبعدها بنحرّكها للمطلوب بس */
+  function drawStage(p, im, art, showDesign) {
+    const box = $("#stage"), design = hasDesign(p);
+    if (!im.length && !design) { box.innerHTML = noImg(p.name); return; }
+    let strip = $(".st-strip", box);
+    const first = !strip;
+    if (first) {
+      box.innerHTML = `<div class="st-strip">${im.map((u, i) => `<div class="st-s"><button class="zoom-btn" data-zoom aria-label="كبّر الصورة"><img src="${esc(imgUrl(u, 1200))}" alt="${esc(p.name)}${i ? ` — صورة ${i + 1}` : ""}" ${i ? `loading="lazy"` : ""}><i>${I.search}</i></button></div>`).join("")}${design ? `<div class="st-s"><div class="art"></div><span class="live">معاينة بألوانك</span></div>` : ""}</div>`;
+      strip = $(".st-strip", box);
+      let t;
+      strip.addEventListener("scroll", () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+          const n = stageAt(strip), v = n >= im.length ? "design" : n;
+          if (cz.view !== v) { cz.view = v; markView(); }
+        }, 90);
+      });
+    }
+    const a = $(".art", box); if (a && a._html !== art) a.innerHTML = a._html = art;
+    const want = showDesign ? im.length : Math.min(+cz.view || 0, im.length - 1);
+    if (stageAt(strip) !== want) strip.scrollTo({ left: -want * strip.clientWidth, behavior: first || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+  /* الصفحة عربي (RTL)، فالسحب بيبدأ من اليمين و scrollLeft بالسالب */
+  const stageAt = (strip) => Math.round(Math.abs(strip.scrollLeft) / (strip.clientWidth || 1));
+  const markView = () => $$("[data-view]").forEach((b) => b.classList.toggle("on", String(cz.view) === b.dataset.view));
   function czUpdate() {
     const p = cz.p, o = activeOffer(p, OFFERS), im = pImgs(p);
     const L = colOf(p, cz.leather), St = stitch(cz.stitch), So = SOLES.find((s) => s.id === cz.sole);
@@ -445,11 +470,8 @@
     const art = `<div class="swatch m-${esc(cz.material || "smooth")}" style="--lc:${esc(L?.hex || "#8b5a32")};--sc:${esc(St?.hex || L?.hex || "#e9dcc3")}">
         <div class="sw-in"><span class="ini ${isAr(cz.initials) ? "ar" : ""}" style="--n:${Math.max(1, (cz.initials || "").length)}">${esc(cz.initials || "")}</span></div></div>
       <div class="sw-cap">${[L && `<b>${esc(L.name)}</b>`, esc(mat(cz.material)?.name || ""), St && `خيط ${esc(St.name)}`].filter(Boolean).join(" • ")}</div>`;
-    const stageHTML = showDesign ? `<div class="art">${art}</div><span class="live">معاينة بألوانك</span>` : !im.length ? noImg(p.name) : `<button class="zoom-btn" data-zoom aria-label="كبّر الصورة"><img src="${esc(imgUrl(im[cz.view] || im[0], 1200))}" alt="${esc(p.name)}"><i>${I.search}</i></button>`;
-    /* ارسم الصورة تاني بس لو اتغيّرت، عشان ماترمش مع كل اختيار */
-    const stage = $("#stage");
-    if (stage._html !== stageHTML) { stage.innerHTML = stage._html = stageHTML; const x = $(".zoom-btn img", stage); if (x?.complete && x.naturalWidth) x.parentElement.classList.add("ok"); }
-    $$("[data-view]").forEach((b) => b.classList.toggle("on", String(cz.view) === b.dataset.view));
+    drawStage(p, im, art, showDesign);
+    markView();
     $$("[data-set]").forEach((b) => b.classList.toggle("on", String(cz[b.dataset.set]) === b.dataset.v));
     if ($("#lblLeather")) $("#lblLeather").textContent = L?.name || "";
     if ($("#lblStitch")) $("#lblStitch").textContent = St?.name || "";
