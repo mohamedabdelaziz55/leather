@@ -416,9 +416,11 @@
       d.addEventListener("close", () => { document.body.classList.remove("lock"); if (zoomPushed) { zoomPushed = false; history.back(); } });
       addEventListener("popstate", () => { zoomPushed = false; if (d.open) d.close(); });
     }
-    d.innerHTML = `<div class="z-strip" dir="ltr">${im.map((u, i) => `<figure><img src="${esc(imgUrl(u, 1800))}" alt="${esc(p.name)} — صورة ${i + 1}" ${i === at ? "" : `loading="lazy"`}></figure>`).join("")}</div>
+    d.innerHTML = `<div class="z-strip" dir="ltr">${im.map((u, i) => `<figure><img src="${esc(imgUrl(u, 1200))}" alt="${esc(p.name)} — صورة ${i + 1}"></figure>`).join("")}</div>
       <button class="z-x" data-zx aria-label="قفل">✕</button>
       ${im.length > 1 ? `<button class="z-nav prev" data-zn="-1" aria-label="الصورة اللي قبلها">‹</button><button class="z-nav next" data-zn="1" aria-label="الصورة اللي بعدها">›</button><span class="z-n" dir="ltr"></span>` : ""}`;
+    /* بتفتح فوراً بنفس نسخة الصفحة، وعلى الكمبيوتر بتتبدّل بنسخة أدق عشان التكبير */
+    if (matchMedia("(hover: hover)").matches) $$(".z-strip img", d).forEach((el, i) => { const hd = new Image(); hd.onload = () => (el.src = hd.src); hd.src = imgUrl(im[i], 1800); });
     const strip = $(".z-strip", d), now = () => Math.round(strip.scrollLeft / (strip.clientWidth || 1));
     const mark = () => { const n = now(); if ($(".z-n", d)) $(".z-n", d).textContent = `${n + 1} / ${im.length}`; $$(".z-nav", d).forEach((b) => (b.disabled = +b.dataset.zn < 0 ? n <= 0 : n >= im.length - 1)); };
     const go = (s) => { $$(".big", d).forEach((x) => x.classList.remove("big")); strip.scrollTo({ left: (now() + s) * strip.clientWidth, behavior: "smooth" }); };

@@ -301,7 +301,9 @@ button { cursor: pointer; background: none; border: 0; }
 .z-strip { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .z-strip::-webkit-scrollbar { display: none; }
 .z-strip figure { flex: 0 0 100%; height: 100%; padding: 64px 12px; display: grid; place-items: center; scroll-snap-align: center; scroll-snap-stop: always; overflow: hidden; }
-.z-strip img { max-width: 100%; max-height: calc(100dvh - 128px); object-fit: contain; border-radius: 6px; transition: transform .25s; }
+.z-strip figure::before { content: ""; grid-area: 1 / 1; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff3; border-top-color: var(--brass-2); animation: zspin .9s linear infinite; }
+@keyframes zspin { to { transform: rotate(1turn); } }
+.z-strip img { grid-area: 1 / 1; position: relative; max-width: 100%; max-height: calc(100dvh - 128px); object-fit: contain; border-radius: 6px; transition: transform .25s; }
 @media (hover: hover) { .z-strip img { cursor: zoom-in; } .z-strip img.big { transform: scale(2.2); cursor: zoom-out; } }
 .zoom button { position: absolute; width: 46px; height: 46px; border-radius: 50%; background: #fffdf9; color: var(--espresso); display: grid; place-items: center; font-size: 18px; box-shadow: 0 2px 12px #0006; }
 .zoom button:disabled { opacity: .3; cursor: default; }
