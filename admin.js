@@ -554,6 +554,11 @@
           ${t("custom.text", c.custom?.text, "الكلام", 2)}
           ${imgField("custom.img", c.custom?.img, "الصورة")}
           ${t("custom.btn", c.custom?.btn, "نص الزرار")}</div>
+        <div class="cblock"><h3>الكلام اللي في صفحة المنتج <small>(تحت زرار "أضف للسلة"، ومشترك لكل المنتجات)</small></h3>
+          <p class="hint" style="padding:0;margin:0 0 12px">لو سبت العنوان فاضي، الجزء ده بيختفي. و"مدة التنفيذ" و"الخامة والعناية" بيظهروا في المنتجات اللي بتتفصّل بس.</p>
+          ${t("info.make.title", c.info?.make?.title, "العنوان: مدة التنفيذ")}${t("info.make.text", c.info?.make?.text, "الكلام (عدد الأيام بيتضاف لوحده، وبيتغير من الإعدادات)", 2)}
+          ${t("info.ship.title", c.info?.ship?.title, "العنوان: الشحن والدفع")}${t("info.ship.text", c.info?.ship?.text, "الكلام (أسعار التوصيل بتتكتب لوحدها قبله، وبتتغير من الشحن)", 2)}
+          ${t("info.care.title", c.info?.care?.title, "العنوان: الخامة والعناية")}${t("info.care.text", c.info?.care?.text, "الكلام", 2)}</div>
         <div class="cblock"><h3>الأسئلة الشائعة <small>(آخر الصفحة الرئيسية)</small></h3>
           <div class="row2">${t("faq.title", c.faq?.title, "العنوان (سيبه فاضي عشان القسم يختفي)")}${t("faq.text", c.faq?.text, "سطر صغير تحت العنوان")}</div>
           <p class="hint" style="padding:0;margin:0 0 12px">السؤال اللي من غير إجابة مش بيظهر في المتجر.</p>

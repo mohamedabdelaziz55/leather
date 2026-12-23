@@ -363,9 +363,9 @@
             <button class="btn" id="pAdd"></button>
           </div>
           <div class="acc">
-            ${design && S.makingDays ? `<details open><summary>مدة التنفيذ</summary><p>كل قطعة بتتعمل مخصوص ليك بعد تأكيد الطلب، وبتاخد ${esc(S.makingDays)}.</p></details>` : ""}
-            <details><summary>الشحن والدفع</summary><p>${shipText()} الدفع كاش عند الاستلام أو تحويل.</p></details>
-            ${design ? `<details><summary>الخامة والعناية</summary><p>جلد طبيعي 100% بيتغير لونه ويحلو مع الاستعمال. امسحه بقماشة ناشفة وابعده عن المية.</p></details>` : ""}
+            ${design ? infoBox("make", "", S.makingDays ? `بتاخد ${esc(S.makingDays)}.` : "", true) : ""}
+            ${infoBox("ship", shipText(), "")}
+            ${design ? infoBox("care", "", "") : ""}
           </div>
         </div>
       </div>
@@ -528,6 +528,11 @@
   /* الحد الأقصى بيتحسب على المنتج كله، حتى لو متضاف بأكتر من لون أو مقاس */
   const govOf = (name) => name ? GOVS.find((g) => normAr(g.name) === normAr(name)) : null;
   const shipFmt = (n) => +n > 0 ? fmt(+n) : "مجاني";
+  /* كلام صفحة المنتج من "واجهة الموقع"؛ المدة وأسعار التوصيل بيتضافوا لوحدهم */
+  function infoBox(k, before, after, open) {
+    const x = C.info?.[k] || {}, body = [before, x.text ? nl2br(x.text) : "", after].filter(Boolean).join(" ");
+    return x.title && body ? `<details ${open ? "open" : ""}><summary>${esc(x.title)}</summary><p>${body}</p></details>` : "";
+  }
   function shipText() {
     if (!GOVS.length) return "التوصيل متوقف مؤقتاً.";
     const pr = GOVS.map((g) => +g.price || 0), lo = Math.min(...pr), hi = Math.max(...pr);
