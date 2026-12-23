@@ -61,6 +61,15 @@
   let cart = (() => { try { return JSON.parse(localStorage.getItem("mofed_cart")) || []; } catch { return []; } })();
   let cust = (() => { try { return JSON.parse(localStorage.getItem("mofed_cust")) || {}; } catch { return {}; } })();
 
+  /* لو الأقسام مش واخدة مكانها في الهيدر، زرار القايمة يظهر بدلها */
+  function fitMenu() {
+    const n = $("#nav"), m = $("#menu");
+    n.classList.remove("tight");
+    n.classList.toggle("tight", m.scrollWidth > m.clientWidth + 1);
+  }
+  addEventListener("resize", fitMenu);
+  document.fonts?.ready.then(fitMenu);
+
   const byId = (id) => P.find((p) => p.id === id);
   const catOf = (id) => CATS.find((c) => c.id === id);
   const col = (id) => COLORS.find((c) => c.id === id);
@@ -101,6 +110,7 @@
     const links = [...(onSale().length ? [{ id: "offers", name: "العروض", hot: true }] : []), ...CATS];
     $("#menu").innerHTML = links.map((c) => `<a href="${catUrl(c.id)}" class="${c.hot ? "hot" : ""} ${curCat === c.id ? "on" : ""}">${esc(c.name)}</a>`).join("");
     $("#menu").insertAdjacentHTML("beforeend", `<a href="custom.html" class="make ${PAGE === "custom" ? "on" : ""}">فصّل قطعتك</a>`);
+    fitMenu();
     $("#drawer nav").innerHTML = `<a href="./">الرئيسية</a><a href="custom.html">فصّل قطعتك</a>` + links.map((c) => `<a href="${catUrl(c.id)}">${esc(c.name)} <small>${c.id === "offers" ? onSale().length : P.filter((p) => p.cat === c.id).length}</small></a>`).join("") + `<a href="#" data-track>تتبع طلبك</a>`;
     const socials = (S.social || []).filter((s) => s.url);
     const wa = S.whatsapp ? `https://wa.me/${S.whatsapp}` : "";

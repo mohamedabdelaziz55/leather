@@ -64,16 +64,22 @@ button { cursor: pointer; background: none; border: 0; }
 .brand span { display: flex; flex-direction: column; line-height: 1.05; }
 .brand b { font-family: var(--en); font-weight: 700; font-size: 23px; letter-spacing: 2.5px; color: var(--espresso); direction: ltr; }
 .brand small { font-family: var(--en); font-style: italic; font-size: 13.5px; color: var(--cognac); direction: ltr; text-align: end; }
-.menu { display: flex; gap: 4px; margin-inline-start: 18px; flex: 1; }
+.menu { display: flex; gap: 4px; margin-inline-start: 18px; flex: 1; min-width: 0; }
 .menu a { text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--leather);  white-space: nowrap; }
 .menu a:hover, .menu a.on { color: var(--ink); background: #2e1c120a; }
 .menu a.hot { color: var(--red); }
-.nav-actions { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.nav-actions { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; flex: 0 0 auto; }
 .icon-btn { position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--leather); }
 .icon-btn:hover { background: #2e1c120d; }
 .icon-btn svg { width: 22px; height: 22px; }
 .icon-btn .dot { position: absolute; top: 4px; inset-inline-end: 2px; min-width: 19px; height: 19px; border-radius: 99px; background: var(--cognac); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
 .burger { display: none; }
+/* على اللاب: الهيدر بعرض الشاشة، والسلة والتتبع على طرفها الشمال */
+@media (min-width: 901px) { .nav-in { width: calc(100% - 56px); } }
+@media (max-width: 1440px) { .menu { gap: 0; margin-inline-start: 6px; } .menu a { padding: 8px 9px; font-size: 14.5px; } }
+/* الأقسام أكتر من مساحة الهيدر → زرار القايمة (store.js: fitMenu) */
+.nav.tight .menu { display: none; }
+.nav.tight .burger { display: grid; }
 @media (max-width: 900px) {
   .menu { display: none; }
   .burger { display: grid; }
@@ -113,6 +119,16 @@ button { cursor: pointer; background: none; border: 0; }
 .hero h1 { font-family: var(--h); font-weight: 700; font-size: calc(clamp(44px, 7vw, 84px) * var(--ht, 1)); line-height: 1.12; margin: calc(10px * max(1, var(--he, 1)) * max(1, var(--ht, 1))) 0 20px; color: #fff8ec; text-shadow: 0 2px 30px #0005; }
 .hero p { font-size: clamp(16px, 1.6vw, 19px); color: #efe3cfe6; max-width: 500px; margin-bottom: 34px; }
 .hero-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+/* على اللاب: الصورة في الناحية الشمال بس، عشان تبان كاملة من غير زوم */
+@media (min-width: 901px) {
+  .hero:not(.make-hero) .hero-bg { inset: 0 auto 0 0; width: 60%; -webkit-mask-image: linear-gradient(90deg, #000 45%, #000a 70%, #0003 88%, transparent); mask-image: linear-gradient(90deg, #000 45%, #000a 70%, #0003 88%, transparent); }
+  .hero:not(.make-hero)::after { background: linear-gradient(0deg, #1b100a59, transparent 35%); }
+}
+/* شاشة لاب قصيرة: الزراير تبان كلها وما يغطيهاش زرار الواتساب */
+@media (min-width: 901px) and (max-height: 760px) {
+  .hero:not(.make-hero) { min-height: calc(100vh - 130px); }
+  .hero:not(.make-hero) .hero-in { padding: 20px 0 64px; }
+}
 @media (max-width: 700px) {
   .hero { min-height: 82vh; align-items: flex-end; }
   .hero::after { background: linear-gradient(0deg, #1b100af2 0%, #1b100acc 45%, #1b100a40 100%); }
