@@ -791,7 +791,7 @@
     if (t.dataset.toggleCat) { const c = DB.all("categories").find((x) => x.id === t.dataset.toggleCat); c.on = t.checked; if (await run(DB.save("categories", c), t.checked ? "القسم ظاهر ✓" : "القسم اتخفى")) render(); }
   });
 
-  app.innerHTML = `<div class="login"><p style="color:var(--muted)">جاري التحميل…</p></div>`;
+  app.innerHTML = `<div class="wrap sk-l" role="status" aria-label="جاري التحميل" style="padding:24px 0"><i class="shim" style="width:200px;height:34px"></i><i class="shim" style="width:100%;height:46px;margin:8px 0"></i>${'<i class="shim" style="width:100%;height:76px;border-radius:14px"></i>'.repeat(6)}</div>`;
   try { await DB.init({ admin: true }); }
   catch (e) { console.error(e); app.innerHTML = `<div class="login"><div style="text-align:center"><p>في مشكلة في الاتصال</p><br><button class="btn" onclick="location.reload()">جرّب تاني</button></div></div>`; return; }
   DB.isAdmin() ? afterLogin() : login();

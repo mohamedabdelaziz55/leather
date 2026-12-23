@@ -196,6 +196,15 @@ function upgradeV2(n, now) {
 }
 const FB = "https://www.gstatic.com/firebasejs/13.5.1/";
 
+/* الشيمر: أول ما الصورة توصل (أو تفشل) حاويتها بتاخد ok والشيمر بيقف. load مابيطلعش لفوق فلازم capture */
+const imgDone = (e) => {
+  const t = e.target; if (t.tagName !== "IMG") return;
+  t.classList.add("ok");
+  if (t.parentElement?.querySelector("img") === t) t.parentElement.classList.add("ok");
+};
+document.addEventListener("load", imgDone, true);
+document.addEventListener("error", imgDone, true);
+
 window.DB = {
   mode: window.FIREBASE_CONFIG ? "firebase" : "local",
   cache: {},

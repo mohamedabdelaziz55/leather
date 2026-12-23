@@ -35,7 +35,7 @@
   $("#nav").innerHTML = `<div class="wrap nav-in">
       <button class="icon-btn burger" id="burger" aria-label="القائمة">${I.menu}</button>
       <a href="./" class="brand" aria-label="Mofed Store — الرئيسية"><img src="assets/logo-sm.jpg" alt="" width="52" height="52"><span><b>MOFED STORE</b><small>Hand Made Leather</small></span></a>
-      <nav class="menu" id="menu" aria-label="الأقسام"></nav>
+      <nav class="menu" id="menu" aria-label="الأقسام">${'<i class="shim"></i>'.repeat(5)}</nav>
       <div class="nav-actions">
         <button class="icon-btn" id="searchBtn" aria-label="بحث" title="بحث">${I.search}</button>
         <button class="icon-btn" id="trackBtn" aria-label="تتبع طلبك" title="تتبع طلبك">${I.track}</button>
@@ -445,7 +445,10 @@
     const art = `<div class="swatch m-${esc(cz.material || "smooth")}" style="--lc:${esc(L?.hex || "#8b5a32")};--sc:${esc(St?.hex || L?.hex || "#e9dcc3")}">
         <div class="sw-in"><span class="ini ${isAr(cz.initials) ? "ar" : ""}" style="--n:${Math.max(1, (cz.initials || "").length)}">${esc(cz.initials || "")}</span></div></div>
       <div class="sw-cap">${[L && `<b>${esc(L.name)}</b>`, esc(mat(cz.material)?.name || ""), St && `خيط ${esc(St.name)}`].filter(Boolean).join(" • ")}</div>`;
-    $("#stage").innerHTML = showDesign ? `<div class="art">${art}</div><span class="live">معاينة بألوانك</span>` : !im.length ? noImg(p.name) : `<button class="zoom-btn" data-zoom aria-label="كبّر الصورة"><img src="${esc(imgUrl(im[cz.view] || im[0], 1200))}" alt="${esc(p.name)}"><i>${I.search}</i></button>`;
+    const stageHTML = showDesign ? `<div class="art">${art}</div><span class="live">معاينة بألوانك</span>` : !im.length ? noImg(p.name) : `<button class="zoom-btn" data-zoom aria-label="كبّر الصورة"><img src="${esc(imgUrl(im[cz.view] || im[0], 1200))}" alt="${esc(p.name)}"><i>${I.search}</i></button>`;
+    /* ارسم الصورة تاني بس لو اتغيّرت، عشان ماترمش مع كل اختيار */
+    const stage = $("#stage");
+    if (stage._html !== stageHTML) { stage.innerHTML = stage._html = stageHTML; const x = $(".zoom-btn img", stage); if (x?.complete && x.naturalWidth) x.parentElement.classList.add("ok"); }
     $$("[data-view]").forEach((b) => b.classList.toggle("on", String(cz.view) === b.dataset.view));
     $$("[data-set]").forEach((b) => b.classList.toggle("on", String(cz[b.dataset.set]) === b.dataset.v));
     if ($("#lblLeather")) $("#lblLeather").textContent = L?.name || "";
@@ -625,7 +628,7 @@
     const req = ++trackReq;
     let o = fresh || null, failed = false;
     if (id && !o) {
-      if (!sh.classList.contains("show")) { sh.innerHTML = `<div class="head"><h2>تتبع طلبك</h2><button class="x" data-close aria-label="قفل">✕</button></div><div class="empty"><p>جاري البحث…</p></div>`; openSheet(); }
+      if (!sh.classList.contains("show")) { sh.innerHTML = `<div class="head"><h2>تتبع طلبك</h2><button class="x" data-close aria-label="قفل">✕</button></div><div class="sk-l" role="status" aria-label="جاري البحث" style="padding:20px"><i class="shim" style="width:35%;height:14px"></i><i class="shim" style="width:100%;height:46px"></i>${'<i class="shim" style="width:70%;height:22px;margin-top:14px"></i>'.repeat(5)}</div>`; openSheet(); }
       else if ($("#tGo")) { $("#tGo").disabled = true; $("#tGo").textContent = "…"; }
       try { o = await DB.getTrack(id); } catch (e) { console.error(e); failed = true; }
       if (req !== trackReq || !sh.classList.contains("show")) return;
@@ -652,7 +655,13 @@
   function closeDrawer() { $("#drawer").classList.remove("show"); }
   let tt; function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2200); }
   const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" }) : null;
-  function reveal() { $$(".reveal:not(.in)").forEach((el) => (io ? io.observe(el) : el.classList.add("in"))); }
+  /* اللي ظاهر على الشاشة بيبان فوراً مكان الشيمر، واللي تحت بيظهر بالحركة مع السكرول */
+  function reveal() {
+    $$(".reveal:not(.in)").forEach((el) => {
+      if (!io || el.getBoundingClientRect().top < innerHeight) { el.style.transition = "none"; el.classList.add("in"); requestAnimationFrame(() => (el.style.transition = "")); }
+      else io.observe(el);
+    });
+  }
 
   document.addEventListener("click", (e) => {
     const g = (s) => e.target.closest(s);
