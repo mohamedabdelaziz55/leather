@@ -180,6 +180,7 @@ button { cursor: pointer; background: none; border: 0; }
 .card:hover .ph img + img { opacity: 1; }
 .tags { position: absolute; top: 12px; inset-inline-start: 12px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 1; }
 .tag { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--card); color: var(--leather); }
+.tag.new { background: var(--leather); color: var(--cream); }
 .tag.sale { background: var(--red); color: #fff; direction: ltr; }
 .card-b { padding: 12px 2px 0; }
 .card h3 { font-family: var(--b); font-weight: 600; font-size: 16px; line-height: 1.45; }
@@ -290,7 +291,25 @@ button { cursor: pointer; background: none; border: 0; }
 .pp { display: grid; grid-template-columns: 1.1fr 1fr; gap: 56px; padding: 26px 0 70px; align-items: start; }
 .gallery { position: sticky; top: 96px; }
 .stage { position: relative; aspect-ratio: 1 / 1; border-radius: 18px; overflow: hidden; background: var(--cream); }
-.stage > img { width: 100%; height: 100%; object-fit: cover; }
+.stage .zoom-btn { display: block; width: 100%; height: 100%; padding: 0; cursor: zoom-in; }
+.stage .zoom-btn img { width: 100%; height: 100%; object-fit: cover; }
+.stage .zoom-btn i { position: absolute; bottom: 14px; inset-inline-end: 14px; width: 42px; height: 42px; border-radius: 50%; background: #fffdf9e6; color: var(--leather); display: grid; place-items: center; }
+.stage .zoom-btn i svg { width: 20px; height: 20px; }
+/* الصورة بالحجم الكبير */
+.zoom { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #140b07f5; color: #fff; overflow: hidden; }
+.zoom::backdrop { background: #140b07; }
+.z-strip { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.z-strip::-webkit-scrollbar { display: none; }
+.z-strip figure { flex: 0 0 100%; height: 100%; padding: 64px 12px; display: grid; place-items: center; scroll-snap-align: center; scroll-snap-stop: always; overflow: hidden; }
+.z-strip img { max-width: 100%; max-height: calc(100dvh - 128px); object-fit: contain; border-radius: 6px; transition: transform .25s; }
+@media (hover: hover) { .z-strip img { cursor: zoom-in; } .z-strip img.big { transform: scale(2.2); cursor: zoom-out; } }
+.zoom button { position: absolute; width: 46px; height: 46px; border-radius: 50%; background: #fffdf9; color: var(--espresso); display: grid; place-items: center; font-size: 18px; box-shadow: 0 2px 12px #0006; }
+.zoom button:disabled { opacity: .3; cursor: default; }
+.zoom .z-x { top: max(10px, env(safe-area-inset-top)); right: 14px; }
+.zoom .z-nav { direction: ltr; top: calc(50% - 23px); font-size: 28px; line-height: 1; }
+.zoom .prev { left: 14px; }
+.zoom .next { right: 14px; }
+.z-n { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 14px; }
 .stage .art { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 8%; background: radial-gradient(circle at 50% 35%, #fffaf1, #e9dcc6); }
 .swatch { width: 86%; max-width: 520px; aspect-ratio: 4 / 3; border-radius: 22px; position: relative;
   background: url(assets/photos/texture.jpg) center / cover, var(--lc); background-blend-mode: luminosity, normal;

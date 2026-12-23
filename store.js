@@ -72,15 +72,19 @@
 
   const byId = (id) => P.find((p) => p.id === id);
   const catOf = (id) => CATS.find((c) => c.id === id);
-  const col = (id) => COLORS.find((c) => c.id === id);
   const avail = (list, p) => list.filter((x) => optIn(x, p.cat));
+  /* ألوان المنتج: الخاصة بيه لو متحددة، وإلا ألوان الجلد بتاعة قسمه */
+  const colorsOf = (p) => pColors(p) || (hasDesign(p) ? avail(COLORS, p) : []);
+  const colOf = (p, id) => (pColors(p) || (hasDesign(p) ? COLORS : [])).find((c) => c.id === id);
   const mat = (id) => MATS.find((m) => m.id === id);
   const stitch = (id) => STITCH.find((s) => s.id === id);
   /* اختيار في السلة اتقفل أو اتمسح بعد ما الزبون ضافه */
   const goneOpt = (i) => {
-    const p = byId(i.pid); if (!p || !hasDesign(p)) return "";
+    const p = byId(i.pid); if (!p) return "";
+    if (pColors(p) && i.leather && !colOf(p, i.leather)) return "اللون";
+    if (!hasDesign(p)) return "";
     for (const [k, list, n] of [["leather", COLORS, "لون الجلد"], ["material", MATS, "نوع الجلد"], ["stitch", STITCH, "لون الخيط"]]) {
-      if (!i[k]) continue;
+      if (!i[k] || (k === "leather" && pColors(p))) continue;
       const x = list.find((o) => o.id === i[k]);
       if (!x || !optIn(x, p.cat)) return x ? `${n} "${x.name}"` : n;
     }
@@ -98,6 +102,7 @@
   /* قسم "بيتفصّل" (ألوان وخيط وحروف وصفحة فصّل قطعتك) ولا منتجات جاهزة زي الساعات والنضارات */
   const hasDesign = (p) => catOf(p.cat)?.custom !== false;
   const READY = { leather: null, material: null, stitch: null, sole: null, initials: "", ref: null, pic: null };
+  const readyOpts = (p, x) => hasDesign(p) ? {} : { ...READY, leather: pColors(p) ? x.leather : null };
 
   /* ---------- الهيدر والقائمة والفوتر ---------- */
   function layout() {
@@ -145,11 +150,11 @@
   function card(p) {
     const o = activeOffer(p, OFFERS), price = salePrice(p.price, o), im = pImgs(p);
     return `<a class="card reveal" href="${pUrl(p.id)}">
-      <div class="ph"><div class="tags">${o ? `<span class="tag sale">-${o.percent}%</span>` : ""}${p.best ? `<span class="tag">الأكثر طلباً</span>` : ""}</div>
+      <div class="ph"><div class="tags">${o ? `<span class="tag sale">-${o.percent}%</span>` : ""}${p.isNew ? `<span class="tag new">وصل حديثاً</span>` : ""}${p.best ? `<span class="tag">الأكثر طلباً</span>` : ""}</div>
         ${im[0] ? `<img src="${esc(imgUrl(im[0], 600))}" alt="${esc(p.name)}" loading="lazy">${im[1] ? `<img src="${esc(imgUrl(im[1], 600))}" alt="" loading="lazy">` : ""}` : noImg(p.name)}</div>
       <div class="card-b"><span class="cat-name">${esc(catOf(p.cat)?.name)}</span><h3>${esc(p.name)}</h3>
         <span class="price">${fmt(price)}${o ? `<span class="was">${fmt(p.price)}</span>` : ""}</span>
-        ${hasDesign(p) ? `<div class="swatches-mini" aria-hidden="true">${avail(COLORS, p).slice(0, 6).map((c) => `<i style="background:${c.hex}"></i>`).join("")}</div>` : ""}</div></a>`;
+        ${colorsOf(p).length ? `<div class="swatches-mini" aria-hidden="true">${colorsOf(p).slice(0, 6).map((c) => `<i style="background:${c.hex}"></i>`).join("")}</div>` : ""}</div></a>`;
   }
 
   /* ---------- العدّاد التنازلي ---------- */
@@ -172,7 +177,7 @@
      ========================================================= */
   function home() {
     const h = C.hero || {}, st = C.story || {}, cu = C.custom || {};
-    const sale = onSale(), best = P.filter((p) => p.best), live = liveOffers();
+    const sale = onSale(), best = P.filter((p) => p.best), fresh = P.filter((p) => p.isNew), live = liveOffers();
     const firstEnd = [...live].sort((a, b) => a.ends - b.ends)[0];
     const firstCat = CATS[0]?.id;
     const fq = C.faq || {}, faqs = (fq.items || []).filter((x) => x.q && x.a);
@@ -214,6 +219,10 @@
       ${best.length ? `<section class="sec"><div class="wrap">
         <div class="sec-head"><div><span class="eyebrow">Best Sellers</span><h2>الأكثر طلباً</h2></div>${firstCat ? `<a class="link" href="${catUrl(firstCat)}">شوف كل المنتجات ${I.arr}</a>` : ""}</div>
         <div class="grid">${best.slice(0, 8).map(card).join("")}</div></div></section>` : ""}
+
+      ${fresh.length ? `<section class="sec" id="new"><div class="wrap">
+        <div class="sec-head"><div><span class="eyebrow">New Arrivals</span><h2>وصل حديثاً</h2></div></div>
+        <div class="grid">${fresh.slice(0, 8).map(card).join("")}</div></div></section>` : ""}
 
       ${st.title ? `<section class="sec" style="background:var(--card);border-block:1px solid var(--line)"><div class="wrap story">
         <div class="collage reveal">${[st.img, st.img2, st.img3].filter(Boolean).map((u, i) => `<img src="${esc(imgUrl(u, i ? 600 : 1000))}" alt="" loading="lazy">`).join("")}</div>
@@ -295,18 +304,24 @@
     if (!p) { $("#main").innerHTML = `<div class="empty wrap"><h3>المنتج ده مش متاح</h3><p><a class="link" href="./">ارجع للرئيسية</a></p></div>`; return setMeta("المنتج مش متاح"); }
     const keep = cz && cz.p.id === p.id ? cz : null;
     const im = pImgs(p);
-    const colors = avail(COLORS, p), mats = avail(MATS, p), threads = avail(STITCH, p);
-    cz = keep || { p, leather: colors[0]?.id, material: (mats.find((m) => !m.add) || mats[0])?.id, stitch: (threads.find((s) => s.id === "cream") || threads[0])?.id, sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
+    const own = pColors(p), colors = colorsOf(p), mats = avail(MATS, p), threads = avail(STITCH, p);
+    const color0 = (own?.find((x) => x.img && x.img === im[0]) || colors[0])?.id;
+    cz = keep || { p, leather: color0, material: (mats.find((m) => !m.add) || mats[0])?.id, stitch: (threads.find((s) => s.id === "cream") || threads[0])?.id, sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
     cz.p = p;
-    if (!hasDesign(p)) Object.assign(cz, READY, { view: cz.view === "design" ? 0 : cz.view });
+    if (own && !colOf(p, cz.leather)) cz.leather = color0;
+    if (!hasDesign(p)) Object.assign(cz, readyOpts(p, cz), { view: cz.view === "design" ? 0 : cz.view });
     /* لينك تصميم جاي من طلب: افتح الصفحة بنفس الاختيارات */
-    if (!keep && !hasDesign(p)) cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
+    if (!keep && !hasDesign(p)) {
+      cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
+      if (own && colOf(p, Q.get("leather"))) { cz.leather = Q.get("leather"); showColor(); }
+    }
     else if (!keep && DESIGN_KEYS.some((k) => Q.has(k))) {
-      const has = { leather: COLORS, material: MATS, stitch: STITCH, sole: SOLES };
+      const has = { leather: own || COLORS, material: MATS, stitch: STITCH, sole: SOLES };
       Object.entries(has).forEach(([k, list]) => { if (list.some((x) => x.id === Q.get(k))) cz[k] = Q.get(k); });
       cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
       cz.initials = (Q.get("initials") || "").slice(0, 30);
       cz.view = "design";
+      if (own && !cz.initials) showColor();
     }
     const c = catOf(p.cat), shape = catShape(p), design = hasDesign(p);
     const o = activeOffer(p, OFFERS);
@@ -327,7 +342,7 @@
           ${o ? `<div class="p-cd"><span>${esc(o.title)} — العرض بيخلص بعد</span><div class="cd" data-ends="${o.ends}">${cdHTML(o.ends - Date.now())}</div></div>` : ""}
           ${p.desc ? `<p class="desc">${nl2br(p.desc)}</p>` : ""}
 
-          ${design && colors.length ? `<div class="grp"><h4>لون الجلد <small id="lblLeather"></small></h4>
+          ${colors.length ? `<div class="grp"><h4>${design ? "لون الجلد" : "اللون"} <small id="lblLeather"></small></h4>
             <div class="sw">${colors.map((x) => `<button data-set="leather" data-v="${x.id}" style="background:${x.hex}" title="${esc(x.name)}" aria-label="${esc(x.name)}"></button>`).join("")}</div></div>` : ""}
           ${design && (mats.length > 1 || mats[0]?.add) ? `<div class="grp"><h4>نوع الجلد</h4>
             <div class="opts">${mats.map((m) => `<button data-set="material" data-v="${m.id}">${esc(m.name)}${m.add ? `<em>+${m.add}</em>` : ""}</button>`).join("")}</div></div>` : ""}
@@ -385,15 +400,50 @@
     return null;
   }
   const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; if (!hasDesign(p)) return salePrice(p.price, activeOffer(p, OFFERS)); return salePrice(p.price + (mat(i.material)?.add || 0), activeOffer(p, OFFERS)) + (i.initials ? +S.engravePrice || 0 : 0); };
+  /* الزبون اختار لون: اعرض صورته لو ليه صورة، وإلا المعاينة */
+  function showColor() {
+    const u = pColors(cz.p)?.find((c) => c.id === cz.leather)?.img, i = u ? pImgs(cz.p).indexOf(u) : -1;
+    if (i >= 0) cz.view = i; else if (hasDesign(cz.p)) cz.view = "design";
+  }
+  /* صورة المنتج بالحجم الكبير: سحب بين الصور، وتكبير بالماوس، وزرار الرجوع بيقفلها */
+  let zoomPushed = false;
+  function openZoom(at) {
+    const p = cz.p, im = pImgs(p);
+    let d = $("#zoom");
+    if (!d) {
+      document.body.insertAdjacentHTML("beforeend", `<dialog class="zoom" id="zoom" aria-label="صورة المنتج"></dialog>`);
+      d = $("#zoom");
+      d.addEventListener("close", () => { document.body.classList.remove("lock"); if (zoomPushed) { zoomPushed = false; history.back(); } });
+      addEventListener("popstate", () => { zoomPushed = false; if (d.open) d.close(); });
+    }
+    d.innerHTML = `<div class="z-strip" dir="ltr">${im.map((u, i) => `<figure><img src="${esc(imgUrl(u, 1800))}" alt="${esc(p.name)} — صورة ${i + 1}" ${i === at ? "" : `loading="lazy"`}></figure>`).join("")}</div>
+      <button class="z-x" data-zx aria-label="قفل">✕</button>
+      ${im.length > 1 ? `<button class="z-nav prev" data-zn="-1" aria-label="الصورة اللي قبلها">‹</button><button class="z-nav next" data-zn="1" aria-label="الصورة اللي بعدها">›</button><span class="z-n" dir="ltr"></span>` : ""}`;
+    const strip = $(".z-strip", d), now = () => Math.round(strip.scrollLeft / (strip.clientWidth || 1));
+    const mark = () => { const n = now(); if ($(".z-n", d)) $(".z-n", d).textContent = `${n + 1} / ${im.length}`; $$(".z-nav", d).forEach((b) => (b.disabled = +b.dataset.zn < 0 ? n <= 0 : n >= im.length - 1)); };
+    const go = (s) => { $$(".big", d).forEach((x) => x.classList.remove("big")); strip.scrollTo({ left: (now() + s) * strip.clientWidth, behavior: "smooth" }); };
+    strip.onscroll = mark;
+    d.onkeydown = (e) => { if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); };
+    const aim = (e, img) => { const r = img.parentElement.getBoundingClientRect(); img.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`; };
+    strip.onmousemove = (e) => { const b = $(".big", strip); if (b) aim(e, b); };
+    d.onclick = (e) => {
+      const n = e.target.closest("[data-zn]"); if (n) return go(+n.dataset.zn);
+      if (e.target.closest("[data-zx]") || e.target.tagName === "FIGURE") return d.close();
+      if (e.target.tagName === "IMG" && matchMedia("(hover: hover)").matches) { aim(e, e.target); e.target.classList.toggle("big"); }
+    };
+    d.showModal(); document.body.classList.add("lock");
+    history.pushState({ zoom: 1 }, ""); zoomPushed = true;
+    strip.scrollLeft = at * strip.clientWidth; mark();
+  }
   function czUpdate() {
     const p = cz.p, o = activeOffer(p, OFFERS), im = pImgs(p);
-    const L = col(cz.leather), St = stitch(cz.stitch), So = SOLES.find((s) => s.id === cz.sole);
+    const L = colOf(p, cz.leather), St = stitch(cz.stitch), So = SOLES.find((s) => s.id === cz.sole);
     const showDesign = hasDesign(p) && (cz.view === "design" || !im.length);
     /* معاينة: قطعة جلد حقيقية بتتلوّن باللون اللي اختاره، والخياطة بلون الخيط، والحروف محفورة */
     const art = `<div class="swatch m-${esc(cz.material || "smooth")}" style="--lc:${esc(L?.hex || "#8b5a32")};--sc:${esc(St?.hex || L?.hex || "#e9dcc3")}">
         <div class="sw-in"><span class="ini ${isAr(cz.initials) ? "ar" : ""}" style="--n:${Math.max(1, (cz.initials || "").length)}">${esc(cz.initials || "")}</span></div></div>
       <div class="sw-cap">${[L && `<b>${esc(L.name)}</b>`, esc(mat(cz.material)?.name || ""), St && `خيط ${esc(St.name)}`].filter(Boolean).join(" • ")}</div>`;
-    $("#stage").innerHTML = showDesign ? `<div class="art">${art}</div><span class="live">معاينة بألوانك</span>` : !im.length ? noImg(p.name) : `<img src="${esc(imgUrl(im[cz.view] || im[0], 1200))}" alt="${esc(p.name)}">`;
+    $("#stage").innerHTML = showDesign ? `<div class="art">${art}</div><span class="live">معاينة بألوانك</span>` : !im.length ? noImg(p.name) : `<button class="zoom-btn" data-zoom aria-label="كبّر الصورة"><img src="${esc(imgUrl(im[cz.view] || im[0], 1200))}" alt="${esc(p.name)}"><i>${I.search}</i></button>`;
     $$("[data-view]").forEach((b) => b.classList.toggle("on", String(cz.view) === b.dataset.view));
     $$("[data-set]").forEach((b) => b.classList.toggle("on", String(cz[b.dataset.set]) === b.dataset.v));
     if ($("#lblLeather")) $("#lblLeather").textContent = L?.name || "";
@@ -410,8 +460,8 @@
   }
   function optsText(o) {
     const p = o.p || byId(o.pid);
-    if (!hasDesign(p)) return o.size ? "مقاس " + o.size : "";
-    return [col(o.leather)?.name, MATS.length > 1 ? mat(o.material)?.name : "", stitch(o.stitch) ? "خيط " + stitch(o.stitch).name : "",
+    if (!hasDesign(p)) return [colOf(p, o.leather)?.name, o.size ? "مقاس " + o.size : ""].filter(Boolean).join(" • ");
+    return [colOf(p, o.leather)?.name, MATS.length > 1 ? mat(o.material)?.name : "", stitch(o.stitch) ? "خيط " + stitch(o.stitch).name : "",
       catShape(p) === "shoe" && o.sole ? "نعل " + (SOLES.find((s) => s.id === o.sole)?.name || "") : "", o.size ? "مقاس " + o.size : "", o.initials ? "حفر: " + o.initials : ""].filter(Boolean).join(" • ");
   }
   function czAdd() {
@@ -472,7 +522,7 @@
     const n = cart.reduce((a, i) => a + i.qty, 0);
     $("#cartCount").hidden = !n; $("#cartCount").textContent = n;
   }
-  const thumb = (p) => { const u = pImgs(p)[0]; return u ? `<img src="${esc(imgUrl(u, 200))}" alt="">` : noImg(p.name); };
+  const thumb = (p, color) => { const u = colorImg(p, color); return u ? `<img src="${esc(imgUrl(u, 200))}" alt="">` : noImg(p.name); };
   function openCart() {
     const sh = $("#sheet"); sh.className = "sheet";
     if (!cart.length) {
@@ -484,7 +534,7 @@
     sh.innerHTML = `<div class="head"><h2>السلة</h2><button class="x" data-close aria-label="قفل">✕</button></div>
       <div class="scroll">
         ${cart.map((i, idx) => { const p = byId(i.pid);
-          return `<div class="ci"><a class="thumb" href="${pUrl(p.id)}">${thumb(p)}</a>
+          return `<div class="ci"><a class="thumb" href="${pUrl(p.id)}">${thumb(p, i.leather)}</a>
             <div class="ci-info"><b>${esc(p.name)}</b>${optsText(i) ? `<small>${esc(optsText(i))}</small>` : ""}${goneOpt(i) ? `<small style="color:var(--red)">${esc(goneOpt(i))} مبقاش متاح. امسح القطعة واختار غيره</small>` : ""}${i.note ? `<small>📝 ${esc(i.note)}</small>` : ""}${i.pic ? `<small class="ci-pic"><img src="${esc(i.pic)}" alt=""> صورة تصميمك</small>` : i.ref ? `<small>📎 ابعت صورة التصميم على الواتساب</small>` : ""}<span class="price">${fmt(unitOf(i) * i.qty)}</span></div>
             <div class="qty"><button data-ci="${idx}" data-d="1" aria-label="زوّد" class="${inCart(p.id) >= maxQtyOf(p) ? "max" : ""}">+</button><span>${i.qty}</span><button data-ci="${idx}" data-d="-1" aria-label="قلّل">${i.qty === 1 ? "🗑" : "−"}</button></div></div>`; }).join("")}
         <div class="form"><h4>بيانات الشحن</h4>
@@ -526,12 +576,12 @@
     const order = {
       id: "MF" + Date.now().toString().slice(-6), createdAt: Date.now(), status: "new",
       customer: { name: cust.name, phone: cust.phone, city: cust.city, addr: cust.addr }, pay, shipping: ship, total: sub + ship,
-      items: cart.map((i) => ({ ...i, ...(hasDesign(byId(i.pid)) ? {} : READY), name: byId(i.pid).name, desc: optsText(i), unit: unitOf(i) }))
+      items: cart.map((i) => ({ ...i, ...readyOpts(byId(i.pid), i), name: byId(i.pid).name, desc: optsText(i), unit: unitOf(i) }))
     };
     const lines = [`🧵 *طلب جديد — Mofed Store*`, `رقم الطلب: *#${order.id}*`, "━━━━━━━━━━"];
     order.items.forEach((i) => { lines.push(`▪️ *${i.qty}×* ${i.name} — ${fmt(i.unit * i.qty)}`); if (i.desc) lines.push(`   ${i.desc}`); if (i.note) lines.push(`   📝 ${i.note}`); 
-      const ph = photoLink(byId(i.pid)); if (ph) lines.push(`   🖼 صورة المنتج: ${ph}`);
-      lines.push(`   ${i.leather ? "🎨 التصميم المطلوب" : "🔗 صفحة المنتج"}: ${designLink(i)}`);
+      const ph = photoLink(byId(i.pid), i.leather); if (ph) lines.push(`   🖼 صورة المنتج: ${ph}`);
+      lines.push(`   ${i.leather && hasDesign(byId(i.pid)) ? "🎨 التصميم المطلوب" : "🔗 صفحة المنتج"}: ${designLink(i)}`);
       if (i.pic) lines.push(`   📎 العميل رفع صورة لفكرته، موجودة مع الطلب في لوحة التحكم`);
       else if (i.ref) lines.push(`   📎 هبعت صورة التصميم دلوقتي`);
       lines.push(""); });
@@ -607,7 +657,8 @@
     if (g("[data-close]") || e.target.id === "overlay") { closeSheet(); closeDrawer(); $("#overlay").classList.remove("show"); document.body.classList.remove("lock"); return; }
     if (g("#burger")) return openDrawer();
     if (g("[data-track]")) { e.preventDefault(); return openTrack(); }
-    if (cz && g("[data-set]")) { const b = g("[data-set]"); cz[b.dataset.set] = b.dataset.v; if (b.dataset.set !== "size" && hasDesign(cz.p)) cz.view = "design"; return czUpdate(); }
+    if (cz && g("[data-set]")) { const b = g("[data-set]"); cz[b.dataset.set] = b.dataset.v; if (b.dataset.set === "leather") showColor(); else if (b.dataset.set !== "size" && hasDesign(cz.p)) cz.view = "design"; return czUpdate(); }
+    if (cz && g("[data-zoom]")) return openZoom(+cz.view || 0);
     if (cz && g("[data-view]")) { const v = g("[data-view]").dataset.view; cz.view = v === "design" ? v : +v; return czUpdate(); }
     if (cz && g("[data-cq]")) { const n = cz.qty + +g("[data-cq]").dataset.cq; if (inCart(cz.p.id) + n > maxQtyOf(cz.p)) return limitToast(cz.p); cz.qty = Math.max(1, n); return czUpdate(); }
     if (g("#pAdd")) { if (czAdd()) { toast("اتضاف للسلة ✓"); openCart(); } return; }

@@ -257,11 +257,11 @@
   /* الطلب بيكتبه الزبون، فصورة المنتج واللينك بيتجابوا من الكتالوج، وصورته لازم تكون صورة فعلاً */
   const orderPic = (u) => typeof u === "string" && /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(u) ? u : "";
   function orderItem(o, i) {
-    const p = DB.all("products").find((x) => x.id === i.pid), ph = photoLink(p), n = o.items.indexOf(i), pic = orderPic(i.pic || DB._pics[o.id]?.[n]);
+    const p = DB.all("products").find((x) => x.id === i.pid), ph = photoLink(p, i.leather), n = o.items.indexOf(i), pic = orderPic(i.pic || DB._pics[o.id]?.[n]);
     return `<div class="oi">
-      ${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="افتح صورة المنتج"><img src="${esc(imgUrl(pImgs(p)[0], 160))}" alt="${esc(i.name)}"></a>` : `<span class="noth">${esc(String(i.name || "").slice(0, 2))}</span>`}
+      ${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="افتح صورة المنتج"><img src="${esc(imgUrl(colorImg(p, i.leather), 160))}" alt="${esc(i.name)}"></a>` : `<span class="noth">${esc(String(i.name || "").slice(0, 2))}</span>`}
       <section><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${[esc(i.desc), i.note ? "📝 " + esc(i.note) : ""].filter(Boolean).join(" • ")}</small>
-        ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">${i.leather ? "شوف التصميم" : "شوف المنتج"}</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
+        ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">${i.leather && DB.all("categories").find((c) => c.id === p.cat)?.custom !== false ? "شوف التصميم" : "شوف المنتج"}</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
         ${pic ? `<a class="cpic" href="${pic}" download="${esc(o.id)}-design.jpg" title="نزّل الصورة"><img src="${pic}" alt="صورة العميل"><span>📎 صورة العميل<br><u>نزّلها</u></span></a>` : i.hasPic ? `<button class="olink opic" data-pic="${esc(o.id)}">📎 شوف صورة العميل</button>` : i.ref ? `<small>📎 العميل هيبعت صورة تصميمه على الواتساب</small>` : ""}
       </section></div>`;
   }
@@ -305,7 +305,7 @@
       ${pCat === "all" ? `<p class="hint">عشان ترتّب المنتجات جوه القسم، اختار القسم من فوق واستخدم الأسهم.</p>` : ""}
       ${list.length ? list.map((p) => { const im = pImgs(p)[0]; return `<div class="rowi ${p.on === false ? "dim" : ""}">
         ${im ? `<img class="th" src="${esc(imgUrl(im, 160))}" alt="" onerror="this.style.visibility='hidden'">` : `<div class="th noth">${esc(p.name.slice(0, 2))}</div>`}
-        <div class="grow"><b>${esc(p.name)} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
+        <div class="grow"><b>${esc(p.name)} ${p.isNew ? `<span class="pill">وصل حديثاً</span>` : ""} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
           <small>${esc(catName(p.cat))} • ${fmt(p.price)} • أقصى عدد ${maxQtyOf(p)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.join("، ")) : ""}</small></div>
         ${pCat !== "all" ? updown("data-pmove", p.id) : ""}
         ${sw("data-toggle-product", p.id, p.on !== false)}
@@ -317,6 +317,9 @@
     if (!cats.length) return toast("اعمل قسم الأول");
     const orig = id === "new" ? { id: uid("p"), cat: pCat !== "all" ? pCat : cats[0].id, name: "", price: 0, desc: "", imgs: [], sizes: null, best: false, on: true } : DB.all("products").find((x) => x.id === id);
     let imgs = [...pImgs(orig)];
+    const cols = (orig.colors || []).map((c) => ({ ...c }));
+    const mine = DB.all("colors").filter((c) => c.hex).map((c) => [c.name, c.hex.toLowerCase()]);
+    const pal = [...mine, ...PALETTE.filter(([, h]) => !mine.some(([, x]) => x === h))];
     openSheet(`<div class="head"><h2>${id === "new" ? "منتج جديد" : "تعديل المنتج"}</h2><button class="x" data-close>✕</button></div>
       <div class="scroll"><form class="form" id="pf">
         <label class="field"><span>اسم المنتج *</span><input name="name" value="${esc(orig.name)}" required></label>
@@ -326,29 +329,59 @@
         </div>
         <label class="field"><span>أقصى عدد يتضاف للسلة من المنتج ده *</span><input name="max" type="number" min="1" step="1" value="${maxQtyOf(orig)}" required></label>
         <label class="field"><span>الوصف</span><textarea name="desc" rows="4">${esc(orig.desc)}</textarea></label>
-        <div class="field"><span>الصور <small>(أول صورة هي الأساسية)</small></span>
+        <div class="field"><span>الصور <small>(أول صورة هي الأساسية. أحسن مقاس 1200 × 1500 بالطول، والقطعة في النص)</small></span>
           <div class="pimgs" id="pimgs"></div>
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn sm" id="pUp" data-multi="1">+ ارفع صور</button>
             <input class="input" id="pUrl" dir="ltr" placeholder="أو الصق رابط صورة واضغط إضافة" style="flex:1;min-width:180px;min-height:38px"><button type="button" class="btn sm ghost" id="pUrlAdd">إضافة</button></div></div>
+        <div class="field"><span>ألوان المنتج <small>(اختياري. الزبون يدوس على اللون فتظهر صورته)</small></span>
+          <div id="pcols"></div>
+          <button type="button" class="btn sm" id="pcAdd">+ أضف لون</button>
+          <div class="pal" id="pcPal" hidden>${pal.map(([n, h], i) => `<button type="button" data-pc="${i}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${esc(h)}"></button>`).join("")}</div></div>
         <label class="field"><span>المقاسات (اختياري، افصل بفاصلة)</span><input name="sizes" value="${orig.sizes ? esc(orig.sizes.join(", ")) : ""}" placeholder="مثلاً: صغير، وسط، كبير"></label>
         <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
+        <label class="chk"><span class="switch"><input type="checkbox" name="isNew" ${orig.isNew ? "checked" : ""}><span></span></span> يظهر في "وصل حديثاً"</label>
         <label class="chk"><span class="switch"><input type="checkbox" name="best" ${orig.best ? "checked" : ""}><span></span></span> يظهر في "الأكثر طلباً"</label>
         <button class="btn block">حفظ</button>
         ${id !== "new" ? `<button type="button" class="btn block danger" style="margin-top:8px" data-del="${orig.id}">حذف المنتج وصوره</button>` : ""}
       </form></div>`);
     const drawImgs = () => {
       $("#pimgs").innerHTML = imgs.length ? imgs.map((u, i) => `<div class="pimg"><img src="${esc(imgUrl(u, 200))}" alt="">${i === 0 ? `<span class="main">الأساسية</span>` : `<button type="button" data-main="${i}" title="خليها الأساسية">★</button>`}<button type="button" data-rm="${i}" class="rm" title="شيل">✕</button></div>`).join("") : `<small style="color:var(--muted)">مفيش صور — هيظهر اسم المنتج على خلفية جلد.</small>`;
-      $$("[data-rm]", $("#pimgs")).forEach((b) => (b.onclick = () => { imgs.splice(+b.dataset.rm, 1); drawImgs(); }));
+      $$("[data-rm]", $("#pimgs")).forEach((b) => (b.onclick = () => { const [u] = imgs.splice(+b.dataset.rm, 1); cols.forEach((c) => { if (c.img === u && !imgs.includes(u)) c.img = ""; }); drawImgs(); }));
       $$("[data-main]", $("#pimgs")).forEach((b) => (b.onclick = () => { const [u] = imgs.splice(+b.dataset.main, 1); imgs.unshift(u); drawImgs(); }));
+      drawCols();
+    };
+    /* ألوان المنتج: اسم وكود وصورة من صور المنتج لكل لون */
+    const drawCols = () => {
+      const box = $("#pcols");
+      box.innerHTML = cols.map((c, i) => `<div class="pcol"><div class="pcol-h"><input type="color" value="${esc(c.hex)}" data-ch="${i}" aria-label="درجة اللون"><input class="input" value="${esc(c.name)}" data-cn="${i}" placeholder="اسم اللون" aria-label="اسم اللون"><input class="input code" value="${esc(c.hex.toUpperCase())}" data-cc="${i}" dir="ltr" maxlength="7" aria-label="كود اللون"><button type="button" class="rm" data-cx="${i}" aria-label="شيل اللون">✕</button></div>
+        <small>${c.img ? "صورة اللون:" : "اختار صورة اللون ده:"}</small>
+        <div class="pcol-i">${imgs.map((u, j) => `<button type="button" class="${u === c.img ? "on" : ""}" data-ci="${i}" data-j="${j}" aria-label="صورة ${j + 1}"><img src="${esc(imgUrl(u, 160))}" alt=""></button>`).join("")}<button type="button" class="up" data-cu="${i}">+ صورة</button></div></div>`).join("");
+      const on = (sel, ev, fn) => $$(sel, box).forEach((el) => (el[ev] = () => fn(el)));
+      const paint = (i, h) => { cols[i].hex = h; $(`[data-ch="${i}"]`, box).value = h; };
+      on("[data-cn]", "oninput", (el) => (cols[+el.dataset.cn].name = el.value));
+      on("[data-ch]", "oninput", (el) => { cols[+el.dataset.ch].hex = el.value; $(`[data-cc="${el.dataset.ch}"]`, box).value = el.value.toUpperCase(); });
+      on("[data-cc]", "oninput", (el) => { const h = hexOf(el.value); el.classList.toggle("bad", !h); if (h) paint(+el.dataset.cc, h); });
+      on("[data-cx]", "onclick", (el) => { cols.splice(+el.dataset.cx, 1); drawCols(); });
+      on("[data-ci]", "onclick", (el) => { const c = cols[+el.dataset.ci], u = imgs[+el.dataset.j]; c.img = c.img === u ? "" : u; drawCols(); });
+      on("[data-cu]", "onclick", (el) => { const c = cols[+el.dataset.cu]; pickUpload((u) => { imgs.push(u); c.img = u; drawImgs(); }, el); });
     };
     drawImgs();
+    $("#pcAdd").onclick = () => ($("#pcPal").hidden = !$("#pcPal").hidden);
+    $("#pcPal").onclick = (e) => {
+      const b = e.target.closest("[data-pc]"); if (!b) return;
+      const [name, hex] = pal[+b.dataset.pc];
+      cols.push({ id: uid("pc"), name, hex, img: "" }); $("#pcPal").hidden = true; drawCols();
+    };
     $("#pUp").onclick = (e) => pickUpload((u) => { imgs.push(u); drawImgs(); }, e.target);
     $("#pUrlAdd").onclick = () => { const u = $("#pUrl").value.trim(); if (!/^https?:\/\/|^assets\//.test(u)) return toast("الرابط لازم يبدأ بـ https://"); imgs.push(u); $("#pUrl").value = ""; drawImgs(); };
     $("#pf").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
+      if (cols.some((c) => !c.name.trim())) return toast("اكتب اسم كل لون");
+      if ($(".code.bad", e.target)) return toast("كود اللون مش مظبوط. لازم 6 خانات زي FFFFFF");
       const sizes = String(f.get("sizes")).split(/[,،]+/).map((s) => s.trim()).filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
-      const row = { ...orig, name: f.get("name").trim(), cat: f.get("cat"), price: +f.get("price"), desc: f.get("desc").trim(), imgs: [...imgs], sizes: sizes.length ? sizes : null, best: !!f.get("best"), on: !!f.get("on") };
+      const row = { ...orig, name: f.get("name").trim(), cat: f.get("cat"), price: +f.get("price"), desc: f.get("desc").trim(), imgs: [...imgs], sizes: sizes.length ? sizes : null, best: !!f.get("best"), isNew: !!f.get("isNew"), on: !!f.get("on") };
+      delete row.colors; if (cols.length) row.colors = cols.map((c) => ({ ...c, name: c.name.trim() }));
       delete row.max; if (+f.get("max") > 0) row.max = +f.get("max");
       delete row.img;
       const removed = pImgs(orig).filter((u) => !imgs.includes(u));
@@ -377,7 +410,7 @@
       <div class="scroll"><form class="form" id="cf">
         <label class="field"><span>اسم القسم *</span><input name="name" value="${esc(orig.name)}" required></label>
         <label class="field"><span>وصف قصير (بيظهر في صفحة القسم)</span><textarea name="desc" rows="2">${esc(orig.desc)}</textarea></label>
-        ${imgField("img", orig.img, "صورة القسم")}
+        ${imgField("img", orig.img, "صورة القسم (أحسن مقاس 1600 × 1200 بالعرض)")}
         <label class="chk" style="margin-bottom:4px"><span class="switch"><input type="checkbox" name="custom" ${orig.custom !== false ? "checked" : ""}><span></span></span> القسم ده بيتفصّل</label>
         <p class="hint" style="padding:0;margin:0 0 14px">شغّال: منتجاته بتظهر في صفحة "فصّل قطعتك"، والزبون يختار لون الجلد والخيط والحروف. مقفول: منتجات جاهزة زي الساعات والنضارات، بتظهر في قسمها بس ومن غير اختيارات تفصيل.</p>
         <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
@@ -502,7 +535,7 @@
           ${sizer("hero.titleSize", c.hero?.titleSize, "حجم العنوان الكبير", 140)}
           <div class="hprev" id="hprev" aria-label="معاينة"><i></i><b></b></div>
           ${t("hero.text", c.hero?.text, "الكلام تحت العنوان", 3)}
-          ${imgField("hero.img", c.hero?.img, "صورة البانر (عرضية وواضحة)")}
+          ${imgField("hero.img", c.hero?.img, "صورة البانر (أحسن مقاس 2000 × 2000 مربعة، والقطعة في النص)")}
           <div class="row2">${t("hero.btn1", c.hero?.btn1, "زرار 1 (يروح للأقسام)")}${t("hero.btn2", c.hero?.btn2, "زرار 2 (يفتح صفحة فصّل قطعتك)")}</div></div>
         ${listBlock("trust", c.trust || [], "المميزات (الشريط تحت البانر)", 4)}
         <div class="cblock"><h3>قسم "من الورشة"</h3>
@@ -514,7 +547,7 @@
         <div class="cblock"><h3>صفحة "فصّل قطعتك"</h3>
           ${t("make.title", c.make?.title, "العنوان الكبير (Enter = سطر جديد)", 2)}
           ${t("make.text", c.make?.text, "الكلام تحت العنوان", 3)}
-          ${imgField("make.img", c.make?.img, "صورة البانر (عرضية، ومن غير كلام مكتوب عليها)")}
+          ${imgField("make.img", c.make?.img, "صورة البانر (أحسن مقاس 2000 × 1000 بالعرض، والقطعة ناحية الشمال، ومن غير كلام مكتوب عليها)")}
           <div class="row2">${t("make.btn1", c.make?.btn1, "زرار 1 (ينزل للموديلات)")}${t("make.btn2", c.make?.btn2, "زرار 2 (يروح لأقسام الجاهز)")}</div></div>
         <div class="cblock"><h3>بانر "حفر الاسم"</h3>
           ${t("custom.title", c.custom?.title, "العنوان (سيبه فاضي عشان البانر يختفي)")}
