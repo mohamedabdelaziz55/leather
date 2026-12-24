@@ -488,3 +488,4 @@ textarea.input, .field textarea { min-height: 76px; resize: vertical; }
 .wa-fab:hover { background: #0f7a41; }
 .has-wa .foot-bottom { padding-bottom: 76px; }
 @media (max-width: 900px) { [data-page="product"] .wa-fab { right: auto; left: 14px; bottom: calc(92px + env(safe-area-inset-bottom)); width: 50px; height: 50px; padding: 0; justify-content: center; } [data-page="product"] .wa-fab span { display: none; } }
+.oc.hot { outline: 3px solid var(--cognac); outline-offset: 2px; scroll-margin-top: 90px; }

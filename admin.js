@@ -134,6 +134,24 @@
       }
     };
   }
+  /* لينك admin.html?o=MF123456 اللي في رسالة الواتساب: بيفتح على الطلب نفسه وصورة العميل ظاهرة */
+  const hot = /^MF\d{6}$/.exec(new URLSearchParams(location.search).get("o") || "")?.[0];
+  let hotDone = false;
+  async function showHot() {
+    const o = DB.orders.find((x) => x.id === hot);
+    if (!o) return toast(`الطلب #${hot} اتمسح أو قديم. لو قديم دوس "حمّل طلبات أقدم"`);
+    if (o.items?.some((i) => i.hasPic) && !DB._pics[o.id]) { await run(DB.getPics(o.id)); if (view === "orders") render(); }
+    $(".oc.hot")?.scrollIntoView({ block: "start" });
+  }
+  /* صور العملاء في الطلبات المفتوحة بتظهر لوحدها من غير ما تدوس */
+  const picTried = new Set();
+  async function autoPics(list) {
+    const need = list.filter((o) => !["done", "cancelled"].includes(groupOf(o).id) && !DB._pics[o.id] && !picTried.has(o.id) && o.items?.some((i) => i.hasPic)).slice(0, 20);
+    if (!need.length) return;
+    need.forEach((o) => picTried.add(o.id));
+    await Promise.allSettled(need.map((o) => DB.getPics(o.id)));
+    if (view === "orders" && !$("#sheet").classList.contains("show") && !document.activeElement?.matches?.("input,textarea,select")) render();
+  }
   async function afterLogin() {
     try { await DB.seedIfMissing(); } catch (e) { console.error(e); toast("الحساب ده مش أدمن"); await DB.logout(); return login(); }
     await CLD.load();
@@ -144,6 +162,7 @@
       if (fresh.length) alertNew(fresh);
       known = new Set(nw);
       document.title = (nw.length ? `(${nw.length}) ` : "") + "لوحة التحكم | Mofed Store";
+      if (hot && !hotDone) { hotDone = true; view = "orders"; oFilter = "all"; render(); return showHot(); }
       if (["orders", "customers"].includes(view) && !$("#sheet").classList.contains("show") && !document.activeElement?.matches?.("input,textarea,select")) render();
     }, (e) => { console.error(e); toast("مش قادر أجيب الطلبات"); });
     render();
@@ -206,7 +225,7 @@
   function orderCard(o) {
     const st = STATUSES.find((s) => s.id === o.status) || STATUSES[0], g = groupOf(o).id;
     const at = STEPS.findIndex((s) => s.id === o.status), next = at >= 0 ? STEPS[at + 1] : null, c = o.customer || {};
-    return `<article class="oc g-${g}">
+    return `<article class="oc g-${g} ${o.id === hot ? "hot" : ""}">
       <header><div><h3>${esc(c.name)}</h3><small><span dir="ltr">#${esc(o.id)}</span> · ${oDate(o.createdAt)}</small></div><span class="ost">${esc(st.name)}</span></header>
       ${at >= 0 ? `<div class="oprog" aria-hidden="true">${STEPS.map((_, i) => `<i class="${i <= at ? "on" : ""}"></i>`).join("")}</div>` : ""}
       <div class="order-items">${(o.items || []).map((i) => orderItem(o, i)).join("")}</div>
@@ -236,6 +255,7 @@
       ${cur === "work" ? `<div class="osub">${[["g:work", "كلهم"], ...work.has.map((id) => [id, STATUSES.find((s) => s.id === id).name])].map(([v, n]) => `<button data-og="${v}" class="${oFilter === v ? "on" : ""}">${n}${v === "g:work" ? "" : ` (${all.filter((o) => o.status === v).length})`}</button>`).join("")}</div>` : ""}
       ${list.length ? `<div class="olist">${list.map(orderCard).join("")}</div>` : `<div class="panel"><div class="empty-s">${older && num(cur) ? "الطلبات دي أقدم من اللي متحمّل. دوس الزرار تحت." : num("all") ? "مفيش طلبات هنا دلوقتي." : "لسه مفيش طلبات. أول ما حد يطلب من المتجر هيظهر هنا على طول."}</div></div>`}
       ${older ? `<button class="btn ghost block omore" id="oMore">حمّل طلبات أقدم</button>` : ""}`);
+    autoPics(list);
     if ($("#oMore")) $("#oMore").onclick = async (e) => { e.target.disabled = true; e.target.textContent = "بيتحمّل…"; await run(DB.loadOlder()); render(); };
     if ($("#cleanOld")) $("#cleanOld").onclick = cleanOld;
     $$("[data-og]").forEach((b) => (b.onclick = () => { oFilter = b.dataset.og; render(); }));

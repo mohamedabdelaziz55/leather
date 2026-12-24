@@ -386,10 +386,11 @@
     setMeta(p.name, `${p.name}${design ? " جلد طبيعي متخيّط يدوي" : ""} — ${fmt(salePrice(p.price, o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
     setJsonLd(p, o);
   }
+  const loadImg = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = (e) => { URL.revokeObjectURL(u); no(e); }; im.src = u; });
   /* صورة فكرة الزبون بتتصغّر وتتحفظ جوه الطلب نفسه (الطلب في Firestore أقصاه 1 ميجا) */
   async function shrinkPic(file) {
     try {
-      const bmp = await createImageBitmap(file), c = document.createElement("canvas"), x = c.getContext("2d");
+      const bmp = await createImageBitmap(file).catch(() => loadImg(file)), c = document.createElement("canvas"), x = c.getContext("2d");
       for (const [max, q] of [[1000, 0.72], [800, 0.6], [600, 0.5]]) {
         const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
         c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
@@ -399,7 +400,8 @@
     } catch (e) { console.error(e); }
     return null;
   }
-  const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; if (!hasDesign(p)) return salePrice(p.price, activeOffer(p, OFFERS)); return salePrice(p.price + (mat(i.material)?.add || 0), activeOffer(p, OFFERS)) + (i.initials ? +S.engravePrice || 0 : 0); };
+  /* خصم العرض على سعر المنتج نفسه بس. زيادة نوع الجلد والحفر بتتضاف كاملة */
+  const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; if (!hasDesign(p)) return salePrice(p.price, activeOffer(p, OFFERS)); return salePrice(p.price, activeOffer(p, OFFERS)) + (+mat(i.material)?.add || 0) + (i.initials ? +S.engravePrice || 0 : 0); };
   /* الزبون اختار لون: اعرض صورته لو ليه صورة، وإلا المعاينة */
   function showColor() {
     const u = pColors(cz.p)?.find((c) => c.id === cz.leather)?.img, i = u ? pImgs(cz.p).indexOf(u) : -1;
@@ -476,7 +478,7 @@
     if ($("#lblLeather")) $("#lblLeather").textContent = L?.name || "";
     if ($("#lblStitch")) $("#lblStitch").textContent = St?.name || "";
     if ($("#lblSole")) $("#lblSole").textContent = So?.name || "";
-    const full = p.price + (mat(cz.material)?.add || 0) + (cz.initials ? +S.engravePrice || 0 : 0);
+    const full = p.price + (+mat(cz.material)?.add || 0) + (cz.initials ? +S.engravePrice || 0 : 0);
     const unit = unitOf({ pid: p.id, material: cz.material, initials: cz.initials });
     $("#pPrice").innerHTML = `${fmt(unit)}${o ? `<span class="was">${fmt(full)}</span><span class="off">-${o.percent}%</span>` : ""}`;
     $("#sumLine").textContent = optsText(cz);
@@ -614,7 +616,7 @@
     order.items.forEach((i) => { lines.push(`▪️ *${i.qty}×* ${i.name} — ${fmt(i.unit * i.qty)}`); if (i.desc) lines.push(`   ${i.desc}`); if (i.note) lines.push(`   📝 ${i.note}`); 
       const ph = photoLink(byId(i.pid), i.leather); if (ph) lines.push(`   🖼 صورة المنتج: ${ph}`);
       lines.push(`   ${i.leather && hasDesign(byId(i.pid)) ? "🎨 التصميم المطلوب" : "🔗 صفحة المنتج"}: ${designLink(i)}`);
-      if (i.pic) lines.push(`   📎 العميل رفع صورة لفكرته، موجودة مع الطلب في لوحة التحكم`);
+      if (i.pic) lines.push(`   📎 صورة فكرة العميل (بتفتح من لوحة التحكم): ${new URL("admin.html?o=" + order.id, location.href).href}`);
       else if (i.ref) lines.push(`   📎 هبعت صورة التصميم دلوقتي`);
       lines.push(""); });
     lines.push("━━━━━━━━━━", `الشحن (${cust.city}): ${shipFmt(order.shipping)}`, `💰 *الإجمالي: ${fmt(order.total)}*`, `💳 الدفع: ${pay}`, "━━━━━━━━━━",
