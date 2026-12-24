@@ -102,6 +102,12 @@
   .oi b{display:inline}
   .oi .link{display:inline-block;margin-top:4px;font-size:13px}
   .cpic{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--cognac)}
+  button.cpic{cursor:zoom-in;padding:0;text-align:start}
+  .bigpic{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:#140b07f5}
+  .bigpic[open]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+  .bigpic img{max-width:100%;min-height:0;flex:0 1 auto;object-fit:contain;border-radius:12px;background:#fff}
+  .bigpic div{display:flex;gap:10px;flex:none}
+  .bigpic .btn.ghost{background:#fffdf9;color:var(--espresso)}
   .cpic span{white-space:nowrap}
   .cpic img{width:110px;max-height:130px;min-width:0;object-fit:contain;border-radius:10px;background:#fff;border:1px solid var(--line)}
   .order-items div+div{border-top:1px dashed var(--line);margin-top:6px;padding-top:6px}
@@ -182,8 +188,8 @@
 <aside class="sheet narrow" id="sheet" role="dialog" aria-modal="true"></aside>
 <div class="toast" id="toast"></div>
 <script src="firebase-config.js?v=c4e29765"></script>
-<script src="data.js?v=f1f9016c"></script>
+<script src="data.js?v=b961f62e"></script>
 <script src="xlsx.js?v=9c03c965"></script>
-<script src="admin.js?v=bcd4cbc2"></script>
+<script src="admin.js?v=07dd3a1a"></script>
 </body>
 </html>

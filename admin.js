@@ -282,8 +282,18 @@
       ${ph ? `<a href="${esc(ph)}" target="_blank" rel="noopener" title="افتح صورة المنتج"><img src="${esc(imgUrl(colorImg(p, i.leather), 160))}" alt="${esc(i.name)}"></a>` : `<span class="noth">${esc(String(i.name || "").slice(0, 2))}</span>`}
       <section><b>${esc(i.qty)}× ${esc(i.name)}</b> — ${fmt((i.unit || 0) * (i.qty || 0))}<br><small>${[esc(i.desc), i.note ? "📝 " + esc(i.note) : ""].filter(Boolean).join(" • ")}</small>
         ${p ? `<a class="link" href="${esc(designLink(i))}" target="_blank" rel="noopener">${i.leather && DB.all("categories").find((c) => c.id === p.cat)?.custom !== false ? "شوف التصميم" : "شوف المنتج"}</a>` : `<small>المنتج ده اتمسح من المتجر</small>`}
-        ${pic ? `<a class="cpic" href="${pic}" download="${esc(o.id)}-design.jpg" title="نزّل الصورة"><img src="${pic}" alt="صورة العميل"><span>📎 صورة العميل<br><u>نزّلها</u></span></a>` : i.hasPic ? `<button class="olink opic" data-pic="${esc(o.id)}">📎 شوف صورة العميل</button>` : i.ref ? `<small>📎 العميل هيبعت صورة تصميمه على الواتساب</small>` : ""}
+        ${pic ? `<button class="cpic" data-big="${esc(o.id)}"><img src="${pic}" alt="صورة العميل"><span>📎 صورة العميل<br><u>افتحها</u></span></button>` : i.hasPic ? `<button class="olink opic" data-pic="${esc(o.id)}">📎 شوف صورة العميل</button>` : i.ref ? `<small>📎 العميل هيبعت صورة تصميمه على الواتساب</small>` : ""}
       </section></div>`;
+  }
+
+  /* صورة العميل كبيرة، ومعاها زرار تنزيل */
+  function bigPic(src, id) {
+    const d = document.createElement("dialog"); d.className = "bigpic"; d.setAttribute("aria-label", "صورة العميل");
+    d.innerHTML = `<img alt="صورة العميل"><div><a class="btn sm" download="${esc(id)}-design.jpg">⬇ نزّل الصورة</a><button class="btn sm ghost" autofocus>قفل</button></div>`;
+    $("img", d).src = src; $("a", d).href = src;
+    d.onclick = (e) => { if (!e.target.closest("a, img")) d.close(); };
+    d.onclose = () => d.remove();
+    document.body.append(d); d.showModal();
   }
 
   /* ---------- العملاء ---------- */
@@ -802,6 +812,7 @@
       return;
     }
     if (g("[data-del-offer]")) { if (confirm("حذف العرض؟") && await run(DB.remove("offers", g("[data-del-offer]").dataset.delOffer), "اتحذف")) { closeSheet(false); render(); } return; }
+    if (g("[data-big]")) return bigPic($("img", g("[data-big]")).src, g("[data-big]").dataset.big);
     if (g("[data-pic]")) { const b = g("[data-pic]"); b.disabled = true; b.textContent = "بتتحمّل…"; await run(DB.getPics(b.dataset.pic)); return render(); }
     if (g("[data-del-order]")) { const id = g("[data-del-order]").dataset.delOrder; if (confirm(`حذف الطلب #${id} نهائياً؟`) && await run(DB.deleteOrder(id), "الطلب اتحذف")) render(); return; }
     if (g("[data-del-opt]")) { const b = g("[data-del-opt]"), k = b.dataset.delOpt; if (DB.all(k).length <= 1) return toast("لازم يفضل واحد على الأقل"); if (confirm("حذف؟") && await run(DB.setAll(k, DB.all(k).filter((x) => x.id !== b.dataset.id)), "اتحذف")) { closeSheet(true); render(); } return; }

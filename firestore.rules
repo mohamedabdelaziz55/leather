@@ -5,7 +5,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function isAdmin() {
-      return request.auth != null && request.auth.uid in ['J2UKbyWbk6QrFuacGZKXCAIEIB43'];
+      return request.auth != null && request.auth.uid in ['J2UKbyWbk6QrFuacGZKXCAIEIB43', 'HZT4xjsNaITRbUkZBVcD2N4uVPn1'];
     }
     function shortStr(v, max) { return v is string && v.size() <= max; }
 
@@ -34,14 +34,18 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // صور الزباين المرفوعة مع الطلب: بتتعمل مع الطلب في نفس اللحظة بس، والأدمن بس يشوفها
-    match /pics/{orderId} {
-      allow create: if request.resource.data.keys().hasOnly(['p'])
+    // صور الزباين المرفوعة مع الطلب: بتتعمل مع الطلب في نفس اللحظة بس.
+    // اسم المستند: رقم الطلب + كود سري 32 حرف. اللي معاه اللينك كامل يشوف الصورة،
+    // ومحدش يقدر يعرض القايمة أو يخمّن الكود. الصور القديمة (من غير كود) للأدمن بس.
+    match /pics/{picId} {
+      allow create: if picId.matches('MF[0-9]{6}(-[a-f0-9]{32})?')
+        && request.resource.data.keys().hasOnly(['p'])
         && request.resource.data.p is map
         && request.resource.data.p.size() <= 30
-        && !exists(/databases/$(database)/documents/orders/$(orderId))
-        && existsAfter(/databases/$(database)/documents/orders/$(orderId));
-      allow read, delete: if isAdmin();
+        && !exists(/databases/$(database)/documents/orders/$(picId.split('-')[0]))
+        && existsAfter(/databases/$(database)/documents/orders/$(picId.split('-')[0]));
+      allow get: if picId.matches('MF[0-9]{6}-[a-f0-9]{32}') || isAdmin();
+      allow list, delete: if isAdmin();
     }
 
     // مفاتيح Cloudinary (رفع ومسح الصور): الأدمن بس يقرا ويكتب

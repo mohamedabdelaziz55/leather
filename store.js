@@ -493,6 +493,13 @@
     return [colOf(p, o.leather)?.name, MATS.length > 1 ? mat(o.material)?.name : "", stitch(o.stitch) ? "خيط " + stitch(o.stitch).name : "",
       catShape(p) === "shoe" && o.sole ? "نعل " + (SOLES.find((s) => s.id === o.sole)?.name || "") : "", o.size ? "مقاس " + o.size : "", o.initials ? "حفر: " + o.initials : ""].filter(Boolean).join(" • ");
   }
+  /* نفس الاختيارات بس كل واحد في سطر باسمه، لرسالة الواتساب */
+  function optLines(i) {
+    const p = byId(i.pid), d = hasDesign(p);
+    return [[d ? "لون الجلد" : "اللون", colOf(p, i.leather)?.name], d && ["نوع الجلد", mat(i.material)?.name], d && ["لون الخيط", stitch(i.stitch)?.name],
+      d && catShape(p) === "shoe" && ["النعل", SOLES.find((s) => s.id === i.sole)?.name], ["المقاس", i.size], d && ["الحفر", i.initials]]
+      .filter((x) => x && x[1]).map(([k, v]) => `${k}: ${v}`);
+  }
   function czAdd() {
     if (cz.p.sizes && !cz.size) { toast("اختار المقاس الأول"); $(".opts.size")?.scrollIntoView({ block: "center", behavior: "smooth" }); return false; }
     if (inCart(cz.p.id) + cz.qty > maxQtyOf(cz.p)) { limitToast(cz.p); return false; }
@@ -612,14 +619,21 @@
       customer: { name: cust.name, phone: cust.phone, city: cust.city, addr: cust.addr }, pay, shipping: ship, total: sub + ship,
       items: cart.map((i) => ({ ...i, ...readyOpts(byId(i.pid), i), name: byId(i.pid).name, desc: optsText(i), unit: unitOf(i) }))
     };
+    const picKey = order.id + "-" + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    order.items.forEach((i) => { if (i.pic) i.picKey = picKey; });
+    const picLink = (n) => new URL(DB.mode === "local" ? `admin.html?o=${order.id}` : `pic.html?k=${picKey}&n=${n}`, location.href).href;
     const lines = [`🧵 *طلب جديد — Mofed Store*`, `رقم الطلب: *#${order.id}*`, "━━━━━━━━━━"];
-    order.items.forEach((i) => { lines.push(`▪️ *${i.qty}×* ${i.name} — ${fmt(i.unit * i.qty)}`); if (i.desc) lines.push(`   ${i.desc}`); if (i.note) lines.push(`   📝 ${i.note}`); 
-      const ph = photoLink(byId(i.pid), i.leather); if (ph) lines.push(`   🖼 صورة المنتج: ${ph}`);
-      lines.push(`   ${i.leather && hasDesign(byId(i.pid)) ? "🎨 التصميم المطلوب" : "🔗 صفحة المنتج"}: ${designLink(i)}`);
-      if (i.pic) lines.push(`   📎 صورة فكرة العميل (بتفتح من لوحة التحكم): ${new URL("admin.html?o=" + order.id, location.href).href}`);
-      else if (i.ref) lines.push(`   📎 هبعت صورة التصميم دلوقتي`);
-      lines.push(""); });
-    lines.push("━━━━━━━━━━", `الشحن (${cust.city}): ${shipFmt(order.shipping)}`, `💰 *الإجمالي: ${fmt(order.total)}*`, `💳 الدفع: ${pay}`, "━━━━━━━━━━",
+    order.items.forEach((i, n) => {
+      const p = byId(i.pid), ph = photoLink(p, i.leather);
+      lines.push(`🛍 *${i.name}*`, `العدد: ${i.qty}`, `السعر: ${fmt(i.unit * i.qty)}`, ...optLines(i));
+      if (i.note) lines.push(`ملاحظات: ${i.note}`);
+      if (ph) lines.push("", "🖼 صورة المنتج:", ph);
+      lines.push("", i.leather && hasDesign(p) ? "🎨 التصميم المطلوب:" : "🔗 صفحة المنتج:", designLink(i));
+      if (i.pic) lines.push("", "📎 صورة فكرة العميل:", picLink(n));
+      else if (i.ref) lines.push("", "📎 هبعت صورة التصميم دلوقتي");
+      lines.push("━━━━━━━━━━");
+    });
+    lines.push(`🚚 الشحن (${cust.city}): ${shipFmt(order.shipping)}`, `💰 *الإجمالي: ${fmt(order.total)}*`, `💳 الدفع: ${pay}`, "━━━━━━━━━━",
       `👤 ${cust.name}`, `📞 ${cust.phone}`, `📍 ${cust.city} — ${cust.addr}`, "", `تتبع الطلب: ${new URL("./?track=" + order.id, location.href).href}`);
     const url = `https://wa.me/${S.whatsapp}?text=${encodeURIComponent(lines.join("\n"))}`;
     cart = []; saveCart();

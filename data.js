@@ -288,20 +288,27 @@ window.DB = {
 
   async addOrder(o) {
     if (this.mode === "local") { this.orders = [o, ...this._ls("orders")]; return this._lsSet("orders", this.orders); }
-    /* صور الزبون في مستند لوحدها (pics/{id}) عشان قايمة الطلبات تفضل خفيفة */
-    const pics = {}, light = { ...o, items: o.items.map((i, n) => { if (!i.pic) return i; const { pic, ...rest } = i; pics[n] = pic; return { ...rest, hasPic: true }; }) };
-    const has = Object.keys(pics).length > 0;
-    const commit = (order, p) => {
+    /* صور الزبون في مستند لوحدها عشان قايمة الطلبات تفضل خفيفة. اسم المستند فيه كود سري طويل (picKey)،
+       فاللي معاه اللينك بس (pic.html?k=) يقدر يشوف الصورة */
+    const pics = {}, strip = (keep) => ({ ...o, items: o.items.map((i, n) => { if (!i.pic) return i; const { pic, picKey, ...rest } = i; pics[n] = pic; return { ...rest, hasPic: true, ...(keep && picKey ? { picKey } : {}) }; }) });
+    const light = strip(true), has = Object.keys(pics).length > 0;
+    const commit = (order, p, pid = o.id) => {
       const b = this._F.writeBatch(this._db);
       b.set(this._ref("orders", o.id), order);
       b.set(this._ref("track", o.id), { status: o.status, createdAt: o.createdAt, total: o.total });
-      if (p) b.set(this._ref("pics", o.id), { p });
+      if (p) b.set(this._ref("pics", pid), { p });
       return b.commit();
     };
-    try { await commit(light, has ? pics : null); }
-    catch (e) { if (!has || e?.code !== "permission-denied") throw e; await commit(o); } // قواعد قديمة من غير pics: الصورة جوه الطلب
+    if (!has) return commit(light);
+    /* لو القواعد المنشورة أقدم من الكود: نجرّب الشكل القديم، وبعده الصورة جوه الطلب نفسه */
+    const old = (e) => { if (e?.code !== "permission-denied") throw e; };
+    try { return await commit(light, pics, this._picId(light)); } catch (e) { old(e); }
+    try { return await commit(strip(false), pics); } catch (e) { old(e); }
+    await commit({ ...o, items: o.items.map(({ picKey, ...i }) => i) });
   },
-  async getPics(id) { return (this._pics[id] ??= (await this._F.getDoc(this._ref("pics", id))).data()?.p || {}); },
+  /* الطلب بيكتبه الزبون، فالكود لازم يتأكد شكله قبل ما يتستخدم */
+  _picId(o) { const k = (o?.items || []).find((i) => i.picKey)?.picKey; return typeof k === "string" && /^MF\d{6}-[a-f0-9]{32}$/.test(k) && k.startsWith(o.id + "-") ? k : o.id; },
+  async getPics(id) { return (this._pics[id] ??= (await this._F.getDoc(this._ref("pics", this._picId(this.orders.find((x) => x.id === id) || { id })))).data()?.p || {}); },
   async getTrack(id) {
     if (this.mode === "local") { const o = stepNow(this._ls("orders").find((x) => x.id === id)); return o ? { status: o.status, createdAt: o.createdAt, total: o.total } : null; }
     const s = await this._F.getDoc(this._ref("track", id));
@@ -366,7 +373,7 @@ window.DB = {
       const part = list.slice(i, i + 150), b = this._F.writeBatch(this._db);
       part.forEach((o) => {
         b.delete(this._ref("orders", o.id)); b.delete(this._ref("track", o.id));
-        if ((o.items || []).some((x) => x.hasPic)) b.delete(this._ref("pics", o.id));
+        if ((o.items || []).some((x) => x.hasPic)) b.delete(this._ref("pics", this._picId(o)));
       });
       await b.commit();
       part.forEach((o) => { this._old.delete(o.id); this._today.delete(o.id); this._open.delete(o.id); delete this._pics[o.id]; });
