@@ -118,6 +118,9 @@ i.shim, b.shim { display: block; border-radius: 8px; flex: 0 0 auto; }
 .sec.tight { padding: 56px 0; }
 .sec-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 32px; flex-wrap: wrap; }
 .eyebrow { font-family: var(--en); font-style: italic; font-size: 18px; color: var(--cognac); letter-spacing: .5px; display: block; margin-bottom: 4px; }
+.about { padding: 44px 0; border-top: 1px solid var(--line); text-align: center; }
+.about h2 { font-family: var(--h); font-weight: 700; font-size: 24px; color: var(--espresso); margin-bottom: 10px; }
+.about p { max-width: 760px; margin: 0 auto; color: var(--muted); font-size: 14.5px; line-height: 1.9; }
 .sec-head h2, .title { font-family: var(--h); font-weight: 700; font-size: clamp(30px, 4vw, 44px); line-height: 1.25; color: var(--espresso); }
 .sec-head p { color: var(--muted); max-width: 520px; }
 .stitch-line { height: 0; border-top: 2px dashed var(--brass); opacity: .55; }

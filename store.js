@@ -131,7 +131,7 @@
           <li><a href="#" data-track>تتبع طلبك</a></li></ul></div>
         <div><h4>تابعنا</h4><nav class="social" aria-label="صفحاتنا">${socials.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="${esc((SOCIALS[s.type] || SOCIALS.link)[0])}" title="${esc((SOCIALS[s.type] || SOCIALS.link)[0])}">${socialIcon(s.type)}</a>`).join("")}</nav></div>
       </div>
-      <div class="foot-bottom"><span>© ${new Date().getFullYear()} Mofed Store. كل الحقوق محفوظة.</span><span>صُنع يدوياً في إسكندرية</span></div></div>`;
+      <div class="foot-bottom"><span>© ${new Date().getFullYear()} مفيد ستور Mofed Store. كل الحقوق محفوظة.</span><span>صُنع يدوياً في إسكندرية</span></div></div>`;
     waFloat();
   }
 
@@ -239,7 +239,9 @@
 
       ${fq.title && faqs.length ? `<section class="sec faq" id="faq"><div class="wrap faq-in">
         <div class="faq-h reveal"><span class="eyebrow">FAQ</span><h2 class="title">${esc(fq.title)}</h2>${fq.text ? `<p>${esc(fq.text)}</p>` : ""}</div>
-        <div class="faq-l reveal">${faqs.map((x, i) => `<details name="faq" ${i ? "" : "open"}><summary><span>${esc(x.q)}</span><i aria-hidden="true"></i></summary><p>${nl2br(x.a)}</p></details>`).join("")}</div></div></section>` : ""}`;
+        <div class="faq-l reveal">${faqs.map((x, i) => `<details name="faq" ${i ? "" : "open"}><summary><span>${esc(x.q)}</span><i aria-hidden="true"></i></summary><p>${nl2br(x.a)}</p></details>`).join("")}</div></div></section>` : ""}
+
+      ${C.seo?.title || C.seo?.text ? `<section class="about"><div class="wrap">${C.seo.title ? `<h2>${esc(C.seo.title)}</h2>` : ""}${C.seo.text ? `<p>${nl2br(C.seo.text)}</p>` : ""}</div></section>` : ""}`;
   }
 
   /* =========================================================
@@ -266,7 +268,7 @@
         ${items.length ? `<div class="grid">${items.map(card).join("")}</div>` : `<div class="empty"><h3>لسه مفيش منتجات هنا</h3></div>`}
       </div></section>`;
     $$("[data-pick]").forEach((b) => (b.onclick = () => { pick = b.dataset.pick; const y = scrollY; custom(); reveal(); scrollTo({ top: y, behavior: "instant" }); }));
-    setMeta("فصّل قطعتك", (m.text || "").replace(/\n/g, " "), m.img);
+    setMeta("تصميم وتصنيع شنط ومحافظ جلد حسب الطلب", "فصّل شنطتك أو محفظتك جلد طبيعي على ذوقك: اختار الموديل ولون الجلد والخيط، ونحفرلك اسمك. تصميم وتصنيع يدوي في إسكندرية من مفيد ستور.", m.img);
   }
 
   /* =========================================================
@@ -295,7 +297,15 @@
       </div>`;
     $("#sort").onchange = (e) => { sort = e.target.value; category(); reveal(); };
     const made = c.custom !== false;
-    setMeta(made ? `${c.name} جلد طبيعي يدوي` : c.name, c.desc || (made ? `${c.name} من جلد طبيعي متخيّطة يدوي في إسكندرية — Mofed Store` : `${c.name} — Mofed Store`), c.img);
+    /* عنوان ووصف جوجل حسب نوع القسم، بالكلمات اللي الناس بتبحث بيها */
+    const seo = made && {
+      bag: ["جلد طبيعي | شنط يد وكروس وكتف", "شراء شنط جلد طبيعي أونلاين: شنط يد وكروس وكتف، تصميم وتصنيع يدوي في إسكندرية، أو فصّل شنطتك على ذوقك."],
+      wallet: ["جلد طبيعي يدوي", "محافظ جلد طبيعي وحامل كروت، خياطة يدوية وحفر بالاسم، تصميم وتصنيع في إسكندرية."],
+      case: ["موبايل جلد طبيعي", "جرابات موبايل جلد طبيعي بتتفصّل على موديل موبايلك، خياطة يدوية في إسكندرية."],
+      keychain: ["جلد بالاسم", "ميداليات جلد طبيعي بحفر الاسم أو الحروف، هدية شغل يدوي من إسكندرية."]
+    }[c.shape];
+    if (seo) setMeta(`${c.name} ${seo[0]}`, `${seo[1]} شحن لكل مصر من مفيد ستور (Mofed Store).`, c.img);
+    else setMeta(made ? `${c.name} جلد طبيعي يدوي` : c.name, c.desc || (made ? `${c.name} من جلد طبيعي متخيّطة يدوي في إسكندرية — مفيد ستور (Mofed Store)` : `${c.name} — Mofed Store`), c.img);
   }
 
   /* =========================================================
@@ -386,7 +396,7 @@
       lbl.textContent = `✓ ${f.name} — ${cz.pic ? "هتوصل مع الطلب. اضغط لو عايز تغيّرها" : "ابعتها على الواتساب مع الطلب"}`;
     });
     czUpdate();
-    setMeta(p.name, `${p.name}${design ? " جلد طبيعي متخيّط يدوي" : ""} — ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(salePrice(priceRange(p)[0], o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
+    setMeta(design && !p.name.includes("جلد") ? `${p.name} جلد طبيعي` : p.name, `${p.name}${design ? (p.name.includes("جلد") ? "" : " جلد طبيعي") + " متخيّط يدوي" : ""} — ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(salePrice(priceRange(p)[0], o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
     setJsonLd(p, o);
   }
   const loadImg = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = (e) => { URL.revokeObjectURL(u); no(e); }; im.src = u; });
@@ -519,7 +529,7 @@
 
   /* ---------- SEO لكل صفحة ---------- */
   function setMeta(title, desc, img) {
-    document.title = `${title} | Mofed Store`;
+    document.title = `${title} | مفيد ستور Mofed Store`;
     const m = (sel, attr, val) => { let el = $(sel); if (!el) { el = document.createElement("meta"); const [k, v] = sel.match(/\[(.+?)="(.+?)"\]/).slice(1); el.setAttribute(k, v); document.head.appendChild(el); } el.setAttribute(attr, val); };
     if (desc) { m('meta[name="description"]', "content", desc); m('meta[property="og:description"]', "content", desc); }
     m('meta[property="og:title"]', "content", document.title);

@@ -609,6 +609,9 @@
           <p class="hint" style="padding:0;margin:0 0 12px">السؤال اللي من غير إجابة مش بيظهر في المتجر.</p>
           <div id="faqRows">${(c.faq?.items || []).map(faqRow).join("")}</div>
           <button type="button" class="btn sm ghost" id="addFaq">+ سؤال جديد</button></div>
+        <div class="cblock"><h3>فقرة التعريف بالمتجر <small>(آخر الصفحة الرئيسية، وبتساعد جوجل يعرف بتبيع إيه)</small></h3>
+          <p class="hint" style="padding:0;margin:0 0 12px">اكتب الحاجات اللي بتبيعها فعلاً بكلام طبيعي. لو سبت الخانتين فاضيين، الفقرة بتختفي.</p>
+          ${t("seo.title", c.seo?.title, "العنوان")}${t("seo.text", c.seo?.text, "الكلام (Enter = سطر جديد)", 5)}</div>
         <div class="cblock"><h3>الفوتر</h3>${t("footer", c.footer, "نبذة قصيرة تحت اللوجو", 2)}</div>
         <button class="btn block">حفظ التعديلات</button>
       </div></form>`);
