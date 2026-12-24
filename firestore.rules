@@ -5,7 +5,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function isAdmin() {
-      return request.auth != null && request.auth.uid in ['J2UKbyWbk6QrFuacGZKXCAIEIB43', 'HZT4xjsNaITRbUkZBVcD2N4uVPn1'];
+      return request.auth != null && request.auth.uid in ['J2UKbyWbk6QrFuacGZKXCAIEIB43', 'HZT4xjsNaITRbUkZBVcD2N4uVPn1', '4zHdxYYcIZdyeoxjzWpMWMXMvGM2'];
     }
     function shortStr(v, max) { return v is string && v.size() <= max; }
 
