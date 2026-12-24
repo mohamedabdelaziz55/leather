@@ -465,6 +465,10 @@ window.activeOffer = (p, offers) => {
     .filter((o) => o.on && o.ends > now && (o.target === "all" || o.target === p.id || o.target === p.cat))
     .sort((a, b) => b.percent - a.percent)[0] || null;
 };
+/* سعر المقاس (sizePrices: {المقاس: السعر})، ولو مالوش سعر خاص بياخد سعر المنتج */
+window.sizePrice = (p, size) => +(size != null && p.sizePrices?.[size]) || p.price;
+/* [أقل سعر، أعلى سعر] من غير العرض */
+window.priceRange = (p) => { const a = p.sizes?.length ? p.sizes.map((s) => sizePrice(p, s)) : [p.price]; return [Math.min(...a), Math.max(...a)]; };
 window.salePrice = (price, offer) => (offer ? Math.round(price * (1 - offer.percent / 100) / 5) * 5 : price);
 
 window.STATUSES = [

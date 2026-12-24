@@ -82,6 +82,7 @@
   const goneOpt = (i) => {
     const p = byId(i.pid); if (!p) return "";
     if (pColors(p) && i.leather && !colOf(p, i.leather)) return "اللون";
+    if (i.size != null && !(p.sizes || []).some((x) => String(x) === String(i.size))) return "المقاس " + i.size;
     if (!hasDesign(p)) return "";
     for (const [k, list, n] of [["leather", COLORS, "لون الجلد"], ["material", MATS, "نوع الجلد"], ["stitch", STITCH, "لون الخيط"]]) {
       if (!i[k] || (k === "leather" && pColors(p))) continue;
@@ -147,13 +148,15 @@
 
   /* ---------- كارت المنتج ---------- */
   const noImg = (name) => `<div class="noimg"><span>${esc(name)}</span></div>`;
+  /* السعر في الكروت والبحث. لو أسعار المقاسات مختلفة: "يبدأ من" أقل سعر */
+  const priceHTML = (p, o) => { const [lo, hi] = priceRange(p); return `${lo !== hi ? `<small class="from">يبدأ من</small> ` : ""}${fmt(salePrice(lo, o))}${o ? `<span class="was">${fmt(lo)}</span>` : ""}`; };
   function card(p) {
-    const o = activeOffer(p, OFFERS), price = salePrice(p.price, o), im = pImgs(p);
+    const o = activeOffer(p, OFFERS), im = pImgs(p);
     return `<a class="card reveal" href="${pUrl(p.id)}">
       <div class="ph"><div class="tags">${o ? `<span class="tag sale">-${o.percent}%</span>` : ""}${p.isNew ? `<span class="tag new">وصل حديثاً</span>` : ""}${p.best ? `<span class="tag">الأكثر طلباً</span>` : ""}</div>
         ${im[0] ? `<img src="${esc(imgUrl(im[0], 600))}" alt="${esc(p.name)}" loading="lazy">${im[1] ? `<img src="${esc(imgUrl(im[1], 600))}" alt="" loading="lazy">` : ""}` : noImg(p.name)}</div>
       <div class="card-b"><span class="cat-name">${esc(catOf(p.cat)?.name)}</span><h3>${esc(p.name)}</h3>
-        <span class="price">${fmt(price)}${o ? `<span class="was">${fmt(p.price)}</span>` : ""}</span>
+        <span class="price">${priceHTML(p, o)}</span>
         ${colorsOf(p).length ? `<div class="swatches-mini" aria-hidden="true">${colorsOf(p).slice(0, 6).map((c) => `<i style="background:${c.hex}"></i>`).join("")}</div>` : ""}</div></a>`;
   }
 
@@ -276,7 +279,7 @@
     const c = isOffers ? { id, name: "العروض", desc: "قطع بخصم لفترة محدودة — الخصم بيخلص لوحده لما العدّاد يوصل صفر.", img: (onSale()[0] && pImgs(onSale()[0])[0]) || C.hero?.img } : catOf(id);
     if (!c) { $("#main").innerHTML = `<div class="empty wrap"><h3>القسم ده مش موجود</h3><p><a class="link" href="./">ارجع للرئيسية</a></p></div>`; return setMeta("القسم مش موجود"); }
     let items = isOffers ? onSale() : P.filter((p) => p.cat === id);
-    const priceOf = (p) => salePrice(p.price, activeOffer(p, OFFERS));
+    const priceOf = (p) => salePrice(priceRange(p)[0], activeOffer(p, OFFERS));
     if (sort === "low") items = [...items].sort((a, b) => priceOf(a) - priceOf(b));
     if (sort === "high") items = [...items].sort((a, b) => priceOf(b) - priceOf(a));
     const chips = [...(onSale().length ? [{ id: "offers", name: "العروض" }] : []), ...CATS];
@@ -351,7 +354,7 @@
           ${design && shape === "shoe" && SOLES.length ? `<div class="grp"><h4>لون النعل <small id="lblSole"></small></h4>
             <div class="sw">${SOLES.map((s) => `<button data-set="sole" data-v="${s.id}" style="background:${s.hex}" title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
           ${p.sizes ? `<div class="grp"><h4>المقاس <small>مطلوب</small></h4>
-            <div class="opts size">${p.sizes.map((s) => `<button data-set="size" data-v="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>` : ""}
+            <div class="opts size">${p.sizes.map((s) => `<button data-set="size" data-v="${esc(s)}">${esc(s)}${priceRange(p)[0] !== priceRange(p)[1] ? `<em>${fmt(salePrice(sizePrice(p, s), o))}</em>` : ""}</button>`).join("")}</div></div>` : ""}
           ${design && S.engravePrice !== "" && S.engravePrice != null ? `<div class="grp"><h4>حفر اسمك أو حروفه <small>+${fmt(S.engravePrice)} • اختياري</small></h4>
             <input class="input" id="pIni" maxlength="${engMax()}" placeholder="${S.engraveLang === "ar" ? "محمد" : S.engraveLang === "en" ? "M S" : "محمد أو M S"}" dir="auto" autocomplete="off" value="${esc(cz.initials)}" aria-label="الحروف"><small class="ini-hint">${{ ar: "عربي", en: "إنجليزي" }[S.engraveLang] || "عربي أو إنجليزي"}، لحد ${engMax()} ${engMax() > 10 ? "حرف" : "حروف"}</small></div>` : ""}
           <div class="grp"><h4>${design ? "عندك فكرة أو تصميم؟" : "ملاحظات"} <small>اختياري</small></h4>
@@ -383,7 +386,7 @@
       lbl.textContent = `✓ ${f.name} — ${cz.pic ? "هتوصل مع الطلب. اضغط لو عايز تغيّرها" : "ابعتها على الواتساب مع الطلب"}`;
     });
     czUpdate();
-    setMeta(p.name, `${p.name}${design ? " جلد طبيعي متخيّط يدوي" : ""} — ${fmt(salePrice(p.price, o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
+    setMeta(p.name, `${p.name}${design ? " جلد طبيعي متخيّط يدوي" : ""} — ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(salePrice(priceRange(p)[0], o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
     setJsonLd(p, o);
   }
   const loadImg = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = (e) => { URL.revokeObjectURL(u); no(e); }; im.src = u; });
@@ -400,8 +403,8 @@
     } catch (e) { console.error(e); }
     return null;
   }
-  /* خصم العرض على سعر المنتج نفسه بس. زيادة نوع الجلد والحفر بتتضاف كاملة */
-  const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; if (!hasDesign(p)) return salePrice(p.price, activeOffer(p, OFFERS)); return salePrice(p.price, activeOffer(p, OFFERS)) + (+mat(i.material)?.add || 0) + (i.initials ? +S.engravePrice || 0 : 0); };
+  /* خصم العرض على سعر المنتج (أو المقاس) بس. زيادة نوع الجلد والحفر بتتضاف كاملة */
+  const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; const base = salePrice(sizePrice(p, i.size), activeOffer(p, OFFERS)); if (!hasDesign(p)) return base; return base + (+mat(i.material)?.add || 0) + (i.initials ? +S.engravePrice || 0 : 0); };
   /* الزبون اختار لون: اعرض صورته لو ليه صورة، وإلا المعاينة */
   function showColor() {
     const u = pColors(cz.p)?.find((c) => c.id === cz.leather)?.img, i = u ? pImgs(cz.p).indexOf(u) : -1;
@@ -478,14 +481,16 @@
     if ($("#lblLeather")) $("#lblLeather").textContent = L?.name || "";
     if ($("#lblStitch")) $("#lblStitch").textContent = St?.name || "";
     if ($("#lblSole")) $("#lblSole").textContent = So?.name || "";
-    const full = p.price + (+mat(cz.material)?.add || 0) + (cz.initials ? +S.engravePrice || 0 : 0);
-    const unit = unitOf({ pid: p.id, material: cz.material, initials: cz.initials });
-    $("#pPrice").innerHTML = `${fmt(unit)}${o ? `<span class="was">${fmt(full)}</span><span class="off">-${o.percent}%</span>` : ""}`;
+    /* لسه ما اختارش مقاس وأسعار المقاسات مختلفة: نعرض أقل سعر */
+    const [lo, hi] = priceRange(p), from = cz.size == null && lo !== hi, size = from ? p.sizes.find((s) => sizePrice(p, s) === lo) : cz.size;
+    const full = sizePrice(p, size) + (+mat(cz.material)?.add || 0) + (cz.initials ? +S.engravePrice || 0 : 0);
+    const unit = unitOf({ pid: p.id, material: cz.material, initials: cz.initials, size });
+    $("#pPrice").innerHTML = `${from ? `<small class="from">يبدأ من</small> ` : ""}${fmt(unit)}${o ? `<span class="was">${fmt(full)}</span><span class="off">-${o.percent}%</span>` : ""}`;
     $("#sumLine").textContent = optsText(cz);
     const left = Math.max(0, maxQtyOf(p) - inCart(p.id));
     cz.qty = Math.max(1, Math.min(cz.qty, left));
     $("#pQty").textContent = cz.qty;
-    $("#pAdd").textContent = `أضف للسلة • ${fmt(unit * cz.qty)}`;
+    $("#pAdd").textContent = from ? "أضف للسلة" : `أضف للسلة • ${fmt(unit * cz.qty)}`;
   }
   function optsText(o) {
     const p = o.p || byId(o.pid);
@@ -527,7 +532,7 @@
     $("#ld")?.remove();
     const s = document.createElement("script"); s.type = "application/ld+json"; s.id = "ld";
     s.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "Product", name: p.name, description: p.desc, image: pImgs(p).map((u) => new URL(u, location.href).href),
-      brand: { "@type": "Brand", name: "Mofed Store" }, offers: { "@type": "Offer", priceCurrency: "EGP", price: salePrice(p.price, o), availability: "https://schema.org/InStock", url: location.href } });
+      brand: { "@type": "Brand", name: "Mofed Store" }, offers: { ...(priceRange(p)[0] === priceRange(p)[1] ? { "@type": "Offer", price: salePrice(priceRange(p)[0], o) } : { "@type": "AggregateOffer", lowPrice: salePrice(priceRange(p)[0], o), highPrice: salePrice(priceRange(p)[1], o), offerCount: p.sizes.length }), priceCurrency: "EGP", availability: "https://schema.org/InStock", url: location.href } });
     document.head.appendChild(s);
   }
 
@@ -653,7 +658,7 @@
   function openSearch() {
     const sh = $("#sheet"); sh.className = "sheet";
     sh.innerHTML = `<div class="head search-h">${I.search}<input id="sQ" type="search" value="${esc(lastQ)}" placeholder="دوّر على شنطة، محفظة، ميدالية…" autocomplete="off" enterkeyhint="search" aria-label="بحث في المنتجات"><button class="x" data-close aria-label="قفل">✕</button></div><div class="scroll" id="sRes" aria-live="polite"></div>`;
-    const row = (p) => { const o = activeOffer(p, OFFERS); return `<a class="ci sr" href="${pUrl(p.id)}"><span class="thumb">${thumb(p)}</span><div class="ci-info"><b>${esc(p.name)}</b><small>${esc(catOf(p.cat)?.name)}</small><span class="price">${fmt(salePrice(p.price, o))}${o ? `<span class="was">${fmt(p.price)}</span>` : ""}</span></div></a>`; };
+    const row = (p) => { const o = activeOffer(p, OFFERS); return `<a class="ci sr" href="${pUrl(p.id)}"><span class="thumb">${thumb(p)}</span><div class="ci-info"><b>${esc(p.name)}</b><small>${esc(catOf(p.cat)?.name)}</small><span class="price">${priceHTML(p, o)}</span></div></a>`; };
     const draw = () => {
       lastQ = $("#sQ").value;
       const q = lastQ.trim(), r = q ? findProducts(q) : [];

@@ -336,7 +336,7 @@
       ${list.length ? list.map((p) => { const im = pImgs(p)[0]; return `<div class="rowi ${p.on === false ? "dim" : ""}">
         ${im ? `<img class="th" src="${esc(imgUrl(im, 160))}" alt="" onerror="this.style.visibility='hidden'">` : `<div class="th noth">${esc(p.name.slice(0, 2))}</div>`}
         <div class="grow"><b>${esc(p.name)} ${p.isNew ? `<span class="pill">وصل حديثاً</span>` : ""} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
-          <small>${esc(catName(p.cat))} • ${fmt(p.price)} • أقصى عدد ${maxQtyOf(p)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.join("، ")) : ""}</small></div>
+          <small>${esc(catName(p.cat))} • ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(priceRange(p)[0])} • أقصى عدد ${maxQtyOf(p)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.map((s) => s + (p.sizePrices?.[s] ? ` (${fmt(p.sizePrices[s])})` : "")).join("، ")) : ""}</small></div>
         ${pCat !== "all" ? updown("data-pmove", p.id) : ""}
         ${sw("data-toggle-product", p.id, p.on !== false)}
         <button class="btn sm ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("") : `<div class="empty-s">مفيش منتجات هنا.</div>`}
@@ -367,7 +367,9 @@
           <div id="pcols"></div>
           <button type="button" class="btn sm" id="pcAdd">+ أضف لون</button>
           <div class="pal" id="pcPal" hidden>${pal.map(([n, h], i) => `<button type="button" data-pc="${i}" title="${esc(n)}" aria-label="${esc(n)}" style="background:${esc(h)}"></button>`).join("")}</div></div>
-        <label class="field"><span>المقاسات (اختياري، افصل بفاصلة)</span><input name="sizes" value="${orig.sizes ? esc(orig.sizes.join(", ")) : ""}" placeholder="مثلاً: صغير، وسط، كبير"></label>
+        <div class="field"><span>المقاسات وأسعارها <small>(اختياري. المقاس اللي من غير سعر بياخد سعر المنتج)</small></span>
+          <div id="psizes"></div>
+          <button type="button" class="btn sm" id="psAdd">+ أضف مقاس</button></div>
         <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
         <label class="chk"><span class="switch"><input type="checkbox" name="isNew" ${orig.isNew ? "checked" : ""}><span></span></span> يظهر في "وصل حديثاً"</label>
         <label class="chk"><span class="switch"><input type="checkbox" name="best" ${orig.best ? "checked" : ""}><span></span></span> يظهر في "الأكثر طلباً"</label>
@@ -396,6 +398,11 @@
       on("[data-cu]", "onclick", (el) => { const c = cols[+el.dataset.cu]; pickUpload((u) => { imgs.push(u); c.img = u; drawImgs(); }, el); });
     };
     drawImgs();
+    /* المقاسات: اسم وسعر لكل واحد */
+    const sizeRow = (s = "", price = "") => { $("#psizes").insertAdjacentHTML("beforeend", `<div class="psize"><input class="input" data-sn value="${esc(s)}" placeholder="مثلاً: كبير" aria-label="المقاس"><input class="input" data-sp type="number" min="1" step="any" inputmode="decimal" value="${esc(price)}" placeholder="السعر (ج.م)" aria-label="سعر المقاس"><button type="button" class="rm" aria-label="شيل المقاس">✕</button></div>`); return $("#psizes").lastElementChild; };
+    (orig.sizes || []).forEach((s) => sizeRow(s, orig.sizePrices?.[s] ?? ""));
+    $("#psAdd").onclick = () => $("[data-sn]", sizeRow()).focus();
+    $("#psizes").onclick = (e) => e.target.closest(".rm")?.parentElement.remove();
     $("#pcAdd").onclick = () => ($("#pcPal").hidden = !$("#pcPal").hidden);
     $("#pcPal").onclick = (e) => {
       const b = e.target.closest("[data-pc]"); if (!b) return;
@@ -409,9 +416,17 @@
       const f = new FormData(e.target);
       if (cols.some((c) => !c.name.trim())) return toast("اكتب اسم كل لون");
       if ($(".code.bad", e.target)) return toast("كود اللون مش مظبوط. لازم 6 خانات زي FFFFFF");
-      const sizes = String(f.get("sizes")).split(/[,،]+/).map((s) => s.trim()).filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s));
+      /* كذا مقاس في خانة واحدة (39، 40، 41) بياخدوا نفس السعر */
+      const sizes = [], sizePrices = {};
+      for (const el of $$("#psizes .psize")) {
+        const names = $("[data-sn]", el).value.split(/[,،]+/).map((s) => s.trim()).filter(Boolean), v = +$("[data-sp]", el).value;
+        if (!names.length && v) return toast("اكتب اسم المقاس جنب السعر");
+        names.forEach((s) => { sizes.push(/^\d+$/.test(s) ? +s : s); if (v > 0) sizePrices[sizes.at(-1)] = v; });
+      }
+      if (new Set(sizes.map(String)).size !== sizes.length) return toast("في مقاس متكرر");
       const row = { ...orig, name: f.get("name").trim(), cat: f.get("cat"), price: +f.get("price"), desc: f.get("desc").trim(), imgs: [...imgs], sizes: sizes.length ? sizes : null, best: !!f.get("best"), isNew: !!f.get("isNew"), on: !!f.get("on") };
       delete row.colors; if (cols.length) row.colors = cols.map((c) => ({ ...c, name: c.name.trim() }));
+      delete row.sizePrices; if (Object.keys(sizePrices).length) row.sizePrices = sizePrices;
       delete row.max; if (+f.get("max") > 0) row.max = +f.get("max");
       delete row.img;
       const removed = pImgs(orig).filter((u) => !imgs.includes(u));

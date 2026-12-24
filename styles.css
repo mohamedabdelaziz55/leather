@@ -368,6 +368,8 @@ i.shim, b.shim { display: block; border-radius: 8px; flex: 0 0 auto; }
 .opts { display: flex; gap: 8px; flex-wrap: wrap; }
 .opts button { min-height: 42px; padding: 6px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 14px; }
 .opts button em { font-style: normal; color: var(--cognac); font-size: 12.5px; margin-inline-start: 6px; }
+.opts.size em { display: block; margin: 0; }
+.from { font-size: 12.5px; font-weight: 400; color: var(--muted); }
 .opts button.on { border-color: var(--leather); background: var(--leather); color: var(--cream); }
 .opts button.on em { color: var(--brass-2); }
 .ini { display: flex; gap: 8px; }
