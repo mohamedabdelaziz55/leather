@@ -268,7 +268,7 @@
         ${items.length ? `<div class="grid">${items.map(card).join("")}</div>` : `<div class="empty"><h3>لسه مفيش منتجات هنا</h3></div>`}
       </div></section>`;
     $$("[data-pick]").forEach((b) => (b.onclick = () => { pick = b.dataset.pick; const y = scrollY; custom(); reveal(); scrollTo({ top: y, behavior: "instant" }); }));
-    setMeta("تصميم وتصنيع شنط ومحافظ جلد حسب الطلب", "فصّل شنطتك أو محفظتك جلد طبيعي على ذوقك: اختار الموديل ولون الجلد والخيط، ونحفرلك اسمك. تصميم وتصنيع يدوي في إسكندرية من مفيد ستور.", m.img);
+    setMeta("تفصيل شنط ومحافظ جلد طبيعي حسب الطلب", "تفصيل شنط جلد طبيعي ومحافظ على ذوقك: اختار الموديل ولون الجلد والخيط، ونحفرلك اسمك. تصميم وتصنيع يدوي في إسكندرية من مفيد ستور.", m.img);
   }
 
   /* =========================================================
@@ -294,17 +294,19 @@
           <div style="display:flex;gap:12px;align-items:center"><span class="count">${items.length} قطعة</span>
             <select class="sel" id="sort" aria-label="الترتيب"><option value="default">الترتيب المقترح</option><option value="low" ${sort === "low" ? "selected" : ""}>السعر: من الأقل</option><option value="high" ${sort === "high" ? "selected" : ""}>السعر: من الأعلى</option></select></div></div>
         ${items.length ? `<div class="grid" style="margin-bottom:80px">${items.map(card).join("")}</div>` : `<div class="empty"><h3>لسه مفيش منتجات هنا</h3><p>قريب جداً إن شاء الله</p></div>`}
-      </div>`;
+      </div>
+      ${SHOP.catAbout(c) ? `<section class="about"><div class="wrap"><h2>${esc(isOffers ? "عروض على الجلد الطبيعي" : c.name + " من مفيد ستور")}</h2><p>${nl2br(SHOP.catAbout(c))}</p></div></section>` : ""}`;
     $("#sort").onchange = (e) => { sort = e.target.value; category(); reveal(); };
     const made = c.custom !== false;
     /* عنوان ووصف جوجل حسب نوع القسم، بالكلمات اللي الناس بتبحث بيها */
     const seo = made && {
       bag: ["جلد طبيعي | شنط يد وكروس وكتف", "شراء شنط جلد طبيعي أونلاين: شنط يد وكروس وكتف، تصميم وتصنيع يدوي في إسكندرية، أو فصّل شنطتك على ذوقك."],
-      wallet: ["جلد طبيعي يدوي", "محافظ جلد طبيعي وحامل كروت، خياطة يدوية وحفر بالاسم، تصميم وتصنيع في إسكندرية."],
-      case: ["موبايل جلد طبيعي", "جرابات موبايل جلد طبيعي بتتفصّل على موديل موبايلك، خياطة يدوية في إسكندرية."],
+      wallet: ["جلد طبيعي رجالي هاند ميد", "شراء محفظة جلد طبيعي رجالي أو حافظة كروت، صناعة يدوية وحفر بالاسم في إسكندرية، وتنفع هدية."],
+      case: ["موبايل جلد طبيعي هاند ميد", "جراب موبايل جلد طبيعي بيتفصّل على موديل موبايلك، صناعة يدوية في إسكندرية."],
       keychain: ["جلد بالاسم", "ميداليات جلد طبيعي بحفر الاسم أو الحروف، هدية شغل يدوي من إسكندرية."]
-    }[c.shape];
-    if (seo) setMeta(`${c.name} ${seo[0]}`, `${seo[1]} شحن لكل مصر من مفيد ستور (Mofed Store).`, c.img);
+    }[c.shape] || (c.id === "accessories" && ["جلد طبيعي وميداليات مفاتيح", "إكسسوارات جلد طبيعي وميدالية مفاتيح جلد هاند ميد بحفر الاسم، هدايا جلد طبيعي صناعة يدوية من إسكندرية."]);
+    if (isOffers) setMeta("عروض على الشنط والمحافظ الجلد الطبيعي", "عروض على الجلد الطبيعي من مفيد ستور (Mofed Store): خصم لفترة محدودة على منتجات جلد هاند ميد، وشحن لكل مصر.", c.img);
+    else if (seo) setMeta(`${c.name} ${seo[0]}`, `${seo[1]} شحن لكل مصر من مفيد ستور (Mofed Store).`, c.img);
     else setMeta(made ? `${c.name} جلد طبيعي يدوي` : c.name, c.desc || (made ? `${c.name} من جلد طبيعي متخيّطة يدوي في إسكندرية — مفيد ستور (Mofed Store)` : `${c.name} — Mofed Store`), c.img);
   }
 

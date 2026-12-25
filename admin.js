@@ -455,6 +455,7 @@
       <div class="scroll"><form class="form" id="cf">
         <label class="field"><span>اسم القسم *</span><input name="name" value="${esc(orig.name)}" required></label>
         <label class="field"><span>وصف قصير (بيظهر في صفحة القسم)</span><textarea name="desc" rows="2">${esc(orig.desc)}</textarea></label>
+        <label class="field"><span>فقرة آخر صفحة القسم (بتساعد جوجل. فاضية = تختفي)</span><textarea name="about" rows="5">${esc(SHOP.catAbout(orig))}</textarea></label>
         ${imgField("img", orig.img, "صورة القسم (أحسن مقاس 1600 × 1200 بالعرض)")}
         <label class="chk" style="margin-bottom:4px"><span class="switch"><input type="checkbox" name="custom" ${orig.custom !== false ? "checked" : ""}><span></span></span> القسم ده بيتفصّل</label>
         <p class="hint" style="padding:0;margin:0 0 14px">شغّال: منتجاته بتظهر في صفحة "فصّل قطعتك"، والزبون يختار لون الجلد والخيط والحروف. مقفول: منتجات جاهزة زي الساعات والنضارات، بتظهر في قسمها بس ومن غير اختيارات تفصيل.</p>
@@ -465,7 +466,8 @@
     wireImgFields($("#cf"));
     $("#cf").onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
-      const row = { ...orig, name: f.get("name").trim(), desc: f.get("desc").trim(), img: f.get("img").trim(), custom: !!f.get("custom"), on: !!f.get("on") };
+      const about = f.get("about").replace(/\r\n/g, "\n").trim();
+      const row = { ...orig, ...(about !== SHOP.catAbout(orig) ? { about } : {}), name: f.get("name").trim(), desc: f.get("desc").trim(), img: f.get("img").trim(), custom: !!f.get("custom"), on: !!f.get("on") };
       busy(e.target);
       if (await run(DB.save("categories", row), "القسم اتحفظ ✓")) { const up = pending; pending = []; closeSheet(true); render(); cleanup([orig.img, ...up].filter((u) => u && u !== row.img)); }
     };
