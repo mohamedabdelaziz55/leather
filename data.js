@@ -330,7 +330,7 @@ window.DB = {
     this._unwatch?.();
     this._open = new Map(); this._today = new Map(); this._old = new Map(); this._last = null; this.more = true;
     const sub = (key, q) => F.onSnapshot(q, (s) => {
-      this[key] = new Map(s.docs.map((d) => [d.id, d.data()]));
+      this[key] = new Map(s.docs.map((d) => [d.id, cleanOrder(d.data(), d.id)]));
       ready.add(key); if (ready.size < 2) return; // نستنى الاتنين عشان ما نعتبرش طلب قديم "جديد"
       if (key === "_open") s.docChanges().filter((c) => c.type === "removed").forEach((c) => this._settle(c.doc.id));
       this._merge(); cb(); this._countSoon();
@@ -342,13 +342,13 @@ window.DB = {
   },
   /* طلب خرج من المفتوحة (خلص / اتلغى / اتمسح): هات آخر نسخة منه */
   async _settle(id) {
-    try { const s = await this._F.getDoc(this._ref("orders", id)); s.exists() ? this._old.set(id, s.data()) : this._old.delete(id); this._merge(); this._cb?.(); }
+    try { const s = await this._F.getDoc(this._ref("orders", id)); s.exists() ? this._old.set(id, cleanOrder(s.data(), id)) : this._old.delete(id); this._merge(); this._cb?.(); }
     catch (e) { console.error(e); }
   },
   async loadOlder(n = 50) {
     if (!this.more) return;
     const F = this._F, s = await F.getDocs(F.query(this._olderBase, ...(this._last ? [F.startAfter(this._last)] : []), F.limit(n)));
-    s.docs.forEach((d) => this._old.set(d.id, d.data()));
+    s.docs.forEach((d) => this._old.set(d.id, cleanOrder(d.data(), d.id)));
     this._last = s.docs.at(-1) || this._last; this.more = s.size === n;
     this._merge();
   },
@@ -369,7 +369,7 @@ window.DB = {
   async staleOrders() {
     const cut = this._cutoff(); if (!cut) return [];
     const rows = this.mode === "local" ? this.orders.filter((o) => o.createdAt < cut)
-      : (await this._F.getDocs(this._F.query(this._F.collection(this._db, "orders"), this._F.where("createdAt", "<", cut)))).docs.map((d) => d.data());
+      : (await this._F.getDocs(this._F.query(this._F.collection(this._db, "orders"), this._F.where("createdAt", "<", cut)))).docs.map((d) => cleanOrder(d.data(), d.id));
     return rows.filter((o) => !OPEN_STATUSES.includes(o.status)).sort((a, b) => a.createdAt - b.createdAt);
   },
   async deleteOrders(list) {
@@ -435,6 +435,14 @@ window.DB = {
   },
   _lsSet(c, rows) { try { localStorage.setItem("mofed_" + c, JSON.stringify(rows)); } catch {} },
   reset() { [...Object.keys(SEED), "private_cloudinary"].forEach((c) => localStorage.removeItem("mofed_" + c)); CATALOG.forEach((c) => (this.cache[c] = clone(SEED[c] ?? []))); this.orders = []; this._apply(); }
+};
+
+/* الطلب بيكتبه الزبون: طلب شكله غلط (متبعت من بره الموقع) ما ينفعش يوقّع لوحة التحكم.
+   ترتيب القطع بيفضل زي ما هو عشان الصور مربوطة برقم القطعة */
+window.cleanOrder = (o, id) => {
+  const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : 0), obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
+  return { ...obj(o), id, createdAt: Math.min(num(o?.createdAt), Date.now()), total: num(o?.total), shipping: num(o?.shipping), customer: obj(o?.customer),
+    items: (Array.isArray(o?.items) ? o.items : []).map((i) => ({ ...obj(i), name: String(obj(i).name ?? "قطعة مش معروفة"), qty: num(i?.qty), unit: num(i?.unit) })) };
 };
 
 /* ---------- helpers shared by store + admin ---------- */

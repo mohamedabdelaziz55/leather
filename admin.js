@@ -6,6 +6,8 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const app = $("#app");
+  /* ممنوع حد يفتح اللوحة جوه موقع تاني ويخدع الأدمن يدوس على زراير */
+  if (window.top !== window.self) { app.textContent = "افتح لوحة التحكم من لينكها مباشرة."; return; }
   const fb = DB.mode === "firebase";
   let view = "orders", pCat = "all", oFilter = "all";
   let tt; const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2200); };
@@ -20,7 +22,7 @@
      ========================================================= */
   const CLD = {
     cfg: null,
-    async load() { try { this.cfg = await DB.getPrivate("cloudinary"); } catch (e) { console.error(e); } return this.cfg; },
+    async load() { this.denied = false; try { this.cfg = await DB.getPrivate("cloudinary"); } catch (e) { this.denied = e?.code === "permission-denied"; if (!this.denied) console.error(e); } return this.cfg; },
     ready() { return !!(this.cfg?.cloud && this.cfg?.key && this.cfg?.secret); },
     async sign(params) {
       const str = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join("&") + this.cfg.secret;
@@ -155,6 +157,7 @@
   async function afterLogin() {
     try { await DB.seedIfMissing(); } catch (e) { console.error(e); toast("الحساب ده مش أدمن"); await DB.logout(); return login(); }
     await CLD.load();
+    if (CLD.denied) { toast("الحساب ده مش أدمن"); await DB.logout(); return login(); }
     let known = null;
     DB.watchOrders(() => {
       const nw = DB.orders.filter((o) => o.status === "new").map((o) => o.id);
@@ -222,12 +225,27 @@
 
   /* ---------- الطلبات ---------- */
   const oDate = (t) => new Date(t).toLocaleString("ar-EG", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+  /* السعر بيتحسب على جهاز الزبون، فممكن حد فاهم يبعت سعر أقل. بنراجعه على أسعار المتجر وقت الطلب */
+  function priceWarn(o) {
+    if (o.status !== "new") return "";
+    const offers = DB.all("offers").filter((x) => x.on && x.ends > o.createdAt), gov = DB.all("govs").find((g) => normAr(g.name) === normAr(o.customer.city));
+    const low = o.items.some((i) => {
+      const p = DB.all("products").find((x) => x.id === i.pid); if (!p) return false;
+      const best = offers.filter((x) => x.target === "all" || x.target === p.id || x.target === p.cat).sort((a, b) => b.percent - a.percent)[0];
+      const made = DB.all("categories").find((c) => c.id === p.cat)?.custom !== false;
+      const extra = made ? (+DB.all("materials").find((m) => m.id === i.material)?.add || 0) + (i.initials ? +DB.all("settings").engravePrice || 0 : 0) : 0;
+      return i.qty < 1 || i.unit < salePrice(sizePrice(p, i.size), best) + extra;
+    });
+    const sum = o.items.reduce((a, i) => a + i.unit * i.qty, 0) + o.shipping;
+    return low || o.total < sum || (gov && o.shipping < (+gov.price || 0)) ? `<p class="owarn">⚠️ السعر في الطلب أقل من أسعار المتجر دلوقتي. راجعه مع العميل قبل ما تأكد.</p>` : "";
+  }
   function orderCard(o) {
     const st = STATUSES.find((s) => s.id === o.status) || STATUSES[0], g = groupOf(o).id;
     const at = STEPS.findIndex((s) => s.id === o.status), next = at >= 0 ? STEPS[at + 1] : null, c = o.customer || {};
     return `<article class="oc g-${g} ${o.id === hot ? "hot" : ""}">
       <header><div><h3>${esc(c.name)}</h3><small><span dir="ltr">#${esc(o.id)}</span> · ${oDate(o.createdAt)}</small></div><span class="ost">${esc(st.name)}</span></header>
       ${at >= 0 ? `<div class="oprog" aria-hidden="true">${STEPS.map((_, i) => `<i class="${i <= at ? "on" : ""}"></i>`).join("")}</div>` : ""}
+      ${priceWarn(o)}
       <div class="order-items">${(o.items || []).map((i) => orderItem(o, i)).join("")}</div>
       <dl><div><dt>الموبايل</dt><dd dir="ltr">${esc(c.phone)}</dd></div><div><dt>العنوان</dt><dd>${esc(c.city)}، ${esc(c.addr)}</dd></div><div><dt>الدفع</dt><dd>${esc(o.pay)}</dd></div>
         <div class="otot"><dt>الإجمالي <small>شامل شحن ${fmt(o.shipping || 0)}</small></dt><dd>${fmt(o.total || 0)}</dd></div></dl>
@@ -334,7 +352,7 @@
       <div class="chips-a"><button class="${pCat === "all" ? "on" : ""}" data-pcat="all">الكل</button>${cats.map((c) => `<button class="${pCat === c.id ? "on" : ""}" data-pcat="${c.id}">${esc(c.name)} (${all.filter((p) => p.cat === c.id).length})</button>`).join("")}</div>
       ${pCat === "all" ? `<p class="hint">عشان ترتّب المنتجات جوه القسم، اختار القسم من فوق واستخدم الأسهم.</p>` : ""}
       ${list.length ? list.map((p) => { const im = pImgs(p)[0]; return `<div class="rowi ${p.on === false ? "dim" : ""}">
-        ${im ? `<img class="th" src="${esc(imgUrl(im, 160))}" alt="" onerror="this.style.visibility='hidden'">` : `<div class="th noth">${esc(p.name.slice(0, 2))}</div>`}
+        ${im ? `<img class="th" src="${esc(imgUrl(im, 160))}" alt="">` : `<div class="th noth">${esc(p.name.slice(0, 2))}</div>`}
         <div class="grow"><b>${esc(p.name)} ${p.isNew ? `<span class="pill">وصل حديثاً</span>` : ""} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
           <small>${esc(catName(p.cat))} • ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(priceRange(p)[0])} • أقصى عدد ${maxQtyOf(p)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.map((s) => s + (p.sizePrices?.[s] ? ` (${fmt(p.sizePrices[s])})` : "")).join("، ")) : ""}</small></div>
         ${pCat !== "all" ? updown("data-pmove", p.id) : ""}
@@ -804,6 +822,7 @@
 
   function render() { if (!DB.isAdmin()) return login(); ({ orders, customers, products, categories, offers, shipping, content, options, settings })[view](); }
 
+  document.addEventListener("error", (e) => { if (e.target.matches?.("img.th")) e.target.style.visibility = "hidden"; }, true);
   document.addEventListener("click", async (e) => {
     const g = (s) => e.target.closest(s);
     if (g("#notifyOn")) { e.preventDefault(); const r = await Notification.requestPermission(); if (r === "granted") { toast("الإشعارات اتفعّلت ✓"); beep(); } else toast("الإشعارات ما اتفعّلتش"); return render(); }
@@ -849,6 +868,6 @@
 
   app.innerHTML = `<div class="wrap sk-l" role="status" aria-label="جاري التحميل" style="padding:24px 0"><i class="shim" style="width:200px;height:34px"></i><i class="shim" style="width:100%;height:46px;margin:8px 0"></i>${'<i class="shim" style="width:100%;height:76px;border-radius:14px"></i>'.repeat(6)}</div>`;
   try { await DB.init({ admin: true }); }
-  catch (e) { console.error(e); app.innerHTML = `<div class="login"><div style="text-align:center"><p>في مشكلة في الاتصال</p><br><button class="btn" onclick="location.reload()">جرّب تاني</button></div></div>`; return; }
+  catch (e) { console.error(e); app.innerHTML = `<div class="login"><div style="text-align:center"><p>في مشكلة في الاتصال</p><br><button class="btn" id="again">جرّب تاني</button></div></div>`; $("#again").onclick = () => location.reload(); return; }
   DB.isAdmin() ? afterLogin() : login();
 })();

@@ -44,7 +44,8 @@
 
   try { await DB.init(); } catch (e) {
     console.error(e);
-    $("#main").innerHTML = `<div class="empty wrap"><h3>في مشكلة في الاتصال</h3><p>اتأكد من النت وجرّب تاني</p><br><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`;
+    $("#main").innerHTML = `<div class="empty wrap"><h3>في مشكلة في الاتصال</h3><p>اتأكد من النت وجرّب تاني</p><br><button class="btn" id="again">جرّب تاني</button></div>`;
+    $("#again").onclick = () => location.reload();
     return;
   }
 
@@ -371,7 +372,7 @@
             <input class="input" id="pIni" maxlength="${engMax()}" placeholder="${S.engraveLang === "ar" ? "محمد" : S.engraveLang === "en" ? "M S" : "محمد أو M S"}" dir="auto" autocomplete="off" value="${esc(cz.initials)}" aria-label="الحروف"><small class="ini-hint">${{ ar: "عربي", en: "إنجليزي" }[S.engraveLang] || "عربي أو إنجليزي"}، لحد ${engMax()} ${engMax() > 10 ? "حرف" : "حروف"}</small></div>` : ""}
           <div class="grp"><h4>${design ? "عندك فكرة أو تصميم؟" : "ملاحظات"} <small>اختياري</small></h4>
             ${design ? `<label class="upload" id="pUpLbl"><input type="file" id="pUp" accept="image/*" hidden><span>📎 ارفع صورة للفكرة اللي في دماغك</span></label>` : ""}
-            <textarea class="input" id="pNote" style="margin-top:10px" placeholder="${design ? "ملاحظات للصنايعي: موديل الموبايل، طول الحزام…" : "أي حاجة حابب تقولها على الطلب"}" aria-label="ملاحظات">${esc(cz.note)}</textarea></div>
+            <textarea class="input" id="pNote" maxlength="1000" style="margin-top:10px" placeholder="${design ? "ملاحظات للصنايعي: موديل الموبايل، طول الحزام…" : "أي حاجة حابب تقولها على الطلب"}" aria-label="ملاحظات">${esc(cz.note)}</textarea></div>
 
           <div class="buy">
             <div class="qty"><button data-cq="1" aria-label="زوّد">+</button><span id="pQty">1</span><button data-cq="-1" aria-label="قلّل">−</button></div>
@@ -597,11 +598,11 @@
             <div class="qty"><button data-ci="${idx}" data-d="1" aria-label="زوّد" class="${inCart(p.id) >= maxQtyOf(p) ? "max" : ""}">+</button><span>${i.qty}</span><button data-ci="${idx}" data-d="-1" aria-label="قلّل">${i.qty === 1 ? "🗑" : "−"}</button></div></div>`; }).join("")}
         <div class="form"><h4>بيانات الشحن</h4>
           <div class="row2">
-            <label class="field" data-req><span>الاسم *</span><input id="fName" value="${esc(cust.name)}" autocomplete="name"></label>
-            <label class="field" data-req="phone"><span>الموبايل *</span><input id="fPhone" type="tel" dir="ltr" value="${esc(cust.phone)}" autocomplete="tel"></label>
+            <label class="field" data-req><span>الاسم *</span><input id="fName" maxlength="100" value="${esc(cust.name)}" autocomplete="name"></label>
+            <label class="field" data-req="phone"><span>الموبايل *</span><input id="fPhone" maxlength="30" type="tel" dir="ltr" value="${esc(cust.phone)}" autocomplete="tel"></label>
           </div>
           <label class="field" data-req><span>المحافظة *</span><select id="fCity" autocomplete="address-level1"><option value="">اختار المحافظة</option>${GOVS.map((g) => `<option value="${esc(g.name)}" ${govOf(cust.city) === g ? "selected" : ""}>${esc(g.name)} — ${shipFmt(g.price)}</option>`).join("")}</select>${GOVS.length ? "" : `<small style="color:var(--red)">التوصيل متوقف مؤقتاً، كلمنا واتساب</small>`}</label>
-          <label class="field" data-req><span>العنوان بالتفصيل *</span><textarea id="fAddr">${esc(cust.addr)}</textarea></label>
+          <label class="field" data-req><span>العنوان بالتفصيل *</span><textarea id="fAddr" maxlength="400">${esc(cust.addr)}</textarea></label>
           <label class="field"><span>طريقة الدفع</span><select id="fPay"><option>كاش عند الاستلام</option><option>فودافون كاش</option><option>إنستاباي</option></select></label>
         </div>
         <div class="sum"><div><span>المنتجات</span><span>${fmt(sub)}</span></div><div><span>الشحن</span><span id="sShip"></span></div><div class="tot"><span>الإجمالي</span><span id="sTot"></span></div></div>
@@ -633,8 +634,12 @@
     const pay = $("#fPay").value, sub = subtotal(), ship = +govOf(cust.city)?.price || 0;
     const order = {
       id: "MF" + Date.now().toString().slice(-6), createdAt: Date.now(), status: "new",
-      customer: { name: cust.name, phone: cust.phone, city: cust.city, addr: cust.addr }, pay, shipping: ship, total: sub + ship,
-      items: cart.map((i) => ({ ...i, ...readyOpts(byId(i.pid), i), name: byId(i.pid).name, desc: optsText(i), unit: unitOf(i) }))
+      customer: { name: cust.name.slice(0, 100), phone: cust.phone.slice(0, 30), city: cust.city, addr: cust.addr.slice(0, 400) }, pay, shipping: ship, total: sub + ship,
+      items: cart.map((c) => {
+        const { pid, leather, material, stitch, sole, size, initials, note, ref, qty, pic } = { ...c, ...readyOpts(byId(c.pid), c) }, n = (v) => v ?? null;
+        return { pid, leather: n(leather), material: n(material), stitch: n(stitch), sole: n(sole), size: n(size), initials: n(initials), note: String(note || "").slice(0, 1000), ref: ref ? String(ref).slice(0, 200) : null, qty,
+          ...(pic ? { pic } : {}), name: byId(pid).name, desc: optsText(c), unit: unitOf(c) };
+      })
     };
     const picKey = order.id + "-" + [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
     order.items.forEach((i) => { if (i.pic) i.picKey = picKey; });
