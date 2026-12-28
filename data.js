@@ -469,6 +469,8 @@ window.designLink = (i) => {
 };
 /* لون أو خيط أو نوع جلد متاح في قسم معين؟ (not = الأقسام اللي مقفول فيها، فالقسم الجديد بياخد الكل) */
 window.optIn = (x, cat) => x.on !== false && !(x.not || []).includes(cat);
+/* نفس الفكرة على مستوى المنتج: p.hide = { materials: [ids], stitches: [ids] } المقفولة في المنتج ده بس، فالنوع الجديد بيظهر لوحده */
+window.optFor = (k, x, p) => optIn(x, p.cat) && !(p.hide?.[k] || []).includes(x.id);
 window.catShape = (p) => p.shape || DB.all("categories").find((c) => c.id === p.cat)?.shape || "none";
 
 /* العرض الشغال على منتج معين (أكبر خصم) */

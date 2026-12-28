@@ -221,7 +221,7 @@
   }
   const waLink = (phone, text) => `https://wa.me/${String(phone).replace(/\D/g, "").replace(/^0/, "20")}?text=${encodeURIComponent(text)}`;
   const sw = (attr, id, on) => `<label class="switch" title="ظاهر / مخفي"><input type="checkbox" ${attr}="${id}" ${on ? "checked" : ""}><span></span></label>`;
-  const updown = (attr, id) => `<span class="ud"><button class="btn sm ghost" ${attr}="${id}" data-dir="-1" title="لفوق" aria-label="لفوق">↑</button><button class="btn sm ghost" ${attr}="${id}" data-dir="1" title="لتحت" aria-label="لتحت">↓</button></span>`;
+  const updown = (attr, id, i, n) => `<span class="ud"><button class="btn sm ghost" ${attr}="${id}" data-dir="-1" title="لفوق" aria-label="لفوق" ${i === 0 ? "disabled" : ""}>▲</button><button class="btn sm ghost" ${attr}="${id}" data-dir="1" title="لتحت" aria-label="لتحت" ${i === n - 1 ? "disabled" : ""}>▼</button></span>`;
 
   /* ---------- الطلبات ---------- */
   const oDate = (t) => new Date(t).toLocaleString("ar-EG", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
@@ -350,12 +350,12 @@
     const catName = (id) => cats.find((c) => c.id === id)?.name || "⚠️ من غير قسم";
     shell(`<div class="panel"><div class="panel-h"><h2>المنتجات (${all.length})</h2><button class="btn sm" data-edit="new">+ منتج جديد</button></div>
       <div class="chips-a"><button class="${pCat === "all" ? "on" : ""}" data-pcat="all">الكل</button>${cats.map((c) => `<button class="${pCat === c.id ? "on" : ""}" data-pcat="${c.id}">${esc(c.name)} (${all.filter((p) => p.cat === c.id).length})</button>`).join("")}</div>
-      ${pCat === "all" ? `<p class="hint">عشان ترتّب المنتجات جوه القسم، اختار القسم من فوق واستخدم الأسهم.</p>` : ""}
-      ${list.length ? list.map((p) => { const im = pImgs(p)[0]; return `<div class="rowi ${p.on === false ? "dim" : ""}">
+      <p class="hint">${pCat === "all" ? "عشان ترتّب المنتجات جوه القسم، اختار القسم من فوق واستخدم ▲ ▼." : "دوس ▲ ▼ عشان تغيّر الترتيب. أول منتج هنا هو أول منتج في صفحة القسم، والترتيب بيتحفظ لوحده."}</p>
+      ${list.length ? list.map((p, i) => { const im = pImgs(p)[0]; return `<div class="rowi ${p.on === false ? "dim" : ""}">
         ${im ? `<img class="th" src="${esc(imgUrl(im, 160))}" alt="">` : `<div class="th noth">${esc(p.name.slice(0, 2))}</div>`}
         <div class="grow"><b>${esc(p.name)} ${p.isNew ? `<span class="pill">وصل حديثاً</span>` : ""} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
           <small>${esc(catName(p.cat))} • ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(priceRange(p)[0])} • أقصى عدد ${maxQtyOf(p)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.map((s) => s + (p.sizePrices?.[s] ? ` (${fmt(p.sizePrices[s])})` : "")).join("، ")) : ""}</small></div>
-        ${pCat !== "all" ? updown("data-pmove", p.id) : ""}
+        ${pCat !== "all" ? updown("data-pmove", p.id, i, list.length) : ""}
         ${sw("data-toggle-product", p.id, p.on !== false)}
         <button class="btn sm ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("") : `<div class="empty-s">مفيش منتجات هنا.</div>`}
     </div>`);
@@ -388,6 +388,7 @@
         <div class="field"><span>المقاسات وأسعارها <small>(اختياري. المقاس اللي من غير سعر بياخد سعر المنتج)</small></span>
           <div id="psizes"></div>
           <button type="button" class="btn sm" id="psAdd">+ أضف مقاس</button></div>
+        <div id="popts"></div>
         <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> ظاهر في المتجر</label>
         <label class="chk"><span class="switch"><input type="checkbox" name="isNew" ${orig.isNew ? "checked" : ""}><span></span></span> يظهر في "وصل حديثاً"</label>
         <label class="chk"><span class="switch"><input type="checkbox" name="best" ${orig.best ? "checked" : ""}><span></span></span> يظهر في "الأكثر طلباً"</label>
@@ -419,6 +420,18 @@
     /* المقاسات: اسم وسعر لكل واحد */
     const sizeRow = (s = "", price = "") => { $("#psizes").insertAdjacentHTML("beforeend", `<div class="psize"><input class="input" data-sn value="${esc(s)}" placeholder="مثلاً: كبير" aria-label="المقاس"><input class="input" data-sp type="number" min="1" step="any" inputmode="decimal" value="${esc(price)}" placeholder="السعر (ج.م)" aria-label="سعر المقاس"><button type="button" class="rm" aria-label="شيل المقاس">✕</button></div>`); return $("#psizes").lastElementChild; };
     (orig.sizes || []).forEach((s) => sizeRow(s, orig.sizePrices?.[s] ?? ""));
+    /* أنواع الجلد والخيط المتاحة للمنتج ده، من اللي ظاهر في قسمه. بنحفظ المقفول بس */
+    const hide = { materials: new Set(orig.hide?.materials), stitches: new Set(orig.hide?.stitches) };
+    const optsIn = (k) => { const cat = $("#pf [name=cat]").value; return cats.find((c) => c.id === cat)?.custom === false ? [] : DB.all(k).filter((x) => optIn(x, cat)); };
+    const drawOpts = () => {
+      $("#popts").innerHTML = [["materials", "أنواع الجلد المتاحة للمنتج ده", "شيل العلامة من النوع اللي مش عايزه يظهر"], ["stitches", "ألوان الخيط المتاحة للمنتج ده", "لو شيلت كل العلامات، اختيار الخيط هيختفي من المنتج"]].map(([k, t, h]) => {
+        const list = optsIn(k);
+        return list.length ? `<div class="field"><span>${t} <small>(${h})</small></span><div class="ocats">${list.map((x) => `<label><input type="checkbox" data-hide="${k}" value="${esc(x.id)}" ${hide[k].has(x.id) ? "" : "checked"}> ${esc(x.name)}${x.add ? ` <small>+${fmt(x.add)}</small>` : ""}</label>`).join("")}</div></div>` : "";
+      }).join("");
+    };
+    drawOpts();
+    $("#pf [name=cat]").onchange = drawOpts;
+    $("#popts").onchange = (e) => { const s = hide[e.target.dataset.hide]; e.target.checked ? s.delete(e.target.value) : s.add(e.target.value); };
     $("#psAdd").onclick = () => $("[data-sn]", sizeRow()).focus();
     $("#psizes").onclick = (e) => e.target.closest(".rm")?.parentElement.remove();
     $("#pcAdd").onclick = () => ($("#pcPal").hidden = !$("#pcPal").hidden);
@@ -442,14 +455,20 @@
         names.forEach((s) => { sizes.push(/^\d+$/.test(s) ? +s : s); if (v > 0) sizePrices[sizes.at(-1)] = v; });
       }
       if (new Set(sizes.map(String)).size !== sizes.length) return toast("في مقاس متكرر");
+      const mats = optsIn("materials");
+      if (mats.length && mats.every((x) => hide.materials.has(x.id))) return toast("سيب نوع جلد واحد على الأقل");
       const row = { ...orig, name: f.get("name").trim(), cat: f.get("cat"), price: +f.get("price"), desc: f.get("desc").trim(), imgs: [...imgs], sizes: sizes.length ? sizes : null, best: !!f.get("best"), isNew: !!f.get("isNew"), on: !!f.get("on") };
       delete row.colors; if (cols.length) row.colors = cols.map((c) => ({ ...c, name: c.name.trim() }));
       delete row.sizePrices; if (Object.keys(sizePrices).length) row.sizePrices = sizePrices;
       delete row.max; if (+f.get("max") > 0) row.max = +f.get("max");
       delete row.img;
+      delete row.hide;
+      for (const k in hide) { const ids = DB.all(k).map((x) => x.id).filter((x) => hide[k].has(x)); if (ids.length) row.hide = { ...row.hide, [k]: ids }; }
+      /* منتج جديد أو اتنقل لقسم تاني: بيتحط آخر القسم من غير ما يغيّر ترتيب الباقي */
+      const rest = DB.all("products").filter((x) => x.id !== row.id), saving = row.cat !== orig.cat ? DB.setAll("products", [...rest, row]) : DB.save("products", row);
       const removed = pImgs(orig).filter((u) => !imgs.includes(u));
       busy(e.target);
-      if (await run(DB.save("products", row), "اتحفظ ✓ وظهر في المتجر")) { const up = pending; pending = []; closeSheet(true); render(); cleanup([...removed, ...up.filter((u) => !imgs.includes(u))]); }
+      if (await run(saving, "اتحفظ ✓ وظهر في المتجر")) { const up = pending; pending = []; closeSheet(true); render(); cleanup([...removed, ...up.filter((u) => !imgs.includes(u))]); }
     };
   }
 
@@ -458,10 +477,10 @@
     const list = DB.all("categories"), prods = DB.all("products");
     shell(`<div class="panel"><div class="panel-h"><h2>الأقسام (${list.length})</h2><button class="btn sm" data-cat="new">+ قسم جديد</button></div>
       <p class="hint">قسم "العروض" بيظهر لوحده في المتجر لما يكون فيه عرض شغال. الترتيب هنا هو ترتيب الأقسام في الموقع.</p>
-      ${list.map((c) => `<div class="rowi ${c.on === false ? "dim" : ""}">
+      ${list.map((c, i) => `<div class="rowi ${c.on === false ? "dim" : ""}">
         ${c.img ? `<img class="th" src="${esc(imgUrl(c.img, 160))}" alt="">` : `<div class="th noth">${esc(c.name.slice(0, 2))}</div>`}
         <div class="grow"><b>${esc(c.name)} ${c.on === false ? `<span class="pill off">مخفي</span>` : ""}</b><small>${c.custom === false ? "منتجات جاهزة" : "بيتفصّل"} • ${prods.filter((p) => p.cat === c.id).length} منتج${c.desc ? " • " + esc(c.desc) : ""}</small></div>
-        ${updown("data-cmove", c.id)}
+        ${updown("data-cmove", c.id, i, list.length)}
         ${sw("data-toggle-cat", c.id, c.on !== false)}
         <button class="btn sm ghost" data-cat="${c.id}">تعديل</button></div>`).join("") || `<div class="empty-s">مفيش أقسام.</div>`}
     </div>`);
@@ -817,7 +836,12 @@
     let j = i + dir; while (j >= 0 && j < rows.length && sameGroup && !sameGroup(rows[j])) j += dir;
     if (j < 0 || j >= rows.length) return;
     [rows[i], rows[j]] = [rows[j], rows[i]];
-    if (await run(DB.setAll(c, rows))) render();
+    /* القايمة بتتحرك فوراً والحفظ في الخلفية، والمنتج بيفضل تحت الصباع لو هيدوس كذا مرة */
+    const btn = () => $$(`.ud [data-dir="${dir}"]`).find((b) => (b.dataset.pmove || b.dataset.cmove) === id);
+    const top = btn()?.getBoundingClientRect().top, saving = run(DB.setAll(c, rows), "الترتيب اتحفظ ✓");
+    render();
+    if (btn()) scrollBy({ top: btn().getBoundingClientRect().top - top, behavior: "instant" });
+    await saving;
   };
 
   function render() { if (!DB.isAdmin()) return login(); ({ orders, customers, products, categories, offers, shipping, content, options, settings })[view](); }

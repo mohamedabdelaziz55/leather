@@ -403,6 +403,14 @@ textarea.input, .field textarea { min-height: 76px; resize: vertical; }
   .stage { border-radius: 0; }
   .views, .summary-line { padding: 0 20px; }
   .views button { width: 62px; height: 62px; }
+  /* الألوان تحت الصور على طول، عشان الزبون يشوف الصورة وهي بتتغير. نفس العناصر بترتيب تاني */
+  .live-pp { gap: 0; }
+  .live-pp .gallery, .live-pp .info { display: contents; }
+  .live-pp .stage, .live-pp .views { order: -3; margin-inline: -20px; min-width: 0; }
+  .live-pp .views { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .live-pp .views::-webkit-scrollbar { display: none; }
+  .live-pp .g-color { order: -2; padding: 14px 0; }
+  .live-pp .summary-line { order: -1; padding: 0; margin-bottom: 18px; }
 }
 
 /* ---------- overlay / sheet (cart, track, admin) ---------- */

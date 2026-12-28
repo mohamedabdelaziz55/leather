@@ -73,9 +73,11 @@
 
   const byId = (id) => P.find((p) => p.id === id);
   const catOf = (id) => CATS.find((c) => c.id === id);
-  const avail = (list, p) => list.filter((x) => optIn(x, p.cat));
+  const avail = (k, p) => DB.all(k).filter((x) => optFor(k, x, p));
+  /* أقل زيادة لنوع جلد متاح في المنتج: لو كل الأنواع المتاحة بزيادة، السعر المعروض لازم يشملها */
+  const minAdd = (p) => { const a = hasDesign(p) ? avail("materials", p).map((m) => +m.add || 0) : []; return a.length ? Math.min(...a) : 0; };
   /* ألوان المنتج: الخاصة بيه لو متحددة، وإلا ألوان الجلد بتاعة قسمه */
-  const colorsOf = (p) => pColors(p) || (hasDesign(p) ? avail(COLORS, p) : []);
+  const colorsOf = (p) => pColors(p) || (hasDesign(p) ? avail("colors", p) : []);
   const colOf = (p, id) => (pColors(p) || (hasDesign(p) ? COLORS : [])).find((c) => c.id === id);
   const mat = (id) => MATS.find((m) => m.id === id);
   const stitch = (id) => STITCH.find((s) => s.id === id);
@@ -85,10 +87,10 @@
     if (pColors(p) && i.leather && !colOf(p, i.leather)) return "اللون";
     if (i.size != null && !(p.sizes || []).some((x) => String(x) === String(i.size))) return "المقاس " + i.size;
     if (!hasDesign(p)) return "";
-    for (const [k, list, n] of [["leather", COLORS, "لون الجلد"], ["material", MATS, "نوع الجلد"], ["stitch", STITCH, "لون الخيط"]]) {
+    for (const [k, list, n] of [["leather", "colors", "لون الجلد"], ["material", "materials", "نوع الجلد"], ["stitch", "stitches", "لون الخيط"]]) {
       if (!i[k] || (k === "leather" && pColors(p))) continue;
-      const x = list.find((o) => o.id === i[k]);
-      if (!x || !optIn(x, p.cat)) return x ? `${n} "${x.name}"` : n;
+      const x = DB.all(list).find((o) => o.id === i[k]);
+      if (!x || !optFor(list, x, p)) return x ? `${n} "${x.name}"` : n;
     }
     return "";
   };
@@ -150,7 +152,7 @@
   /* ---------- كارت المنتج ---------- */
   const noImg = (name) => `<div class="noimg"><span>${esc(name)}</span></div>`;
   /* السعر في الكروت والبحث. لو أسعار المقاسات مختلفة: "يبدأ من" أقل سعر */
-  const priceHTML = (p, o) => { const [lo, hi] = priceRange(p); return `${lo !== hi ? `<small class="from">يبدأ من</small> ` : ""}${fmt(salePrice(lo, o))}${o ? `<span class="was">${fmt(lo)}</span>` : ""}`; };
+  const priceHTML = (p, o) => { const [lo, hi] = priceRange(p), add = minAdd(p); return `${lo !== hi ? `<small class="from">يبدأ من</small> ` : ""}${fmt(salePrice(lo, o) + add)}${o ? `<span class="was">${fmt(lo + add)}</span>` : ""}`; };
   function card(p) {
     const o = activeOffer(p, OFFERS), im = pImgs(p);
     return `<a class="card reveal" href="${pUrl(p.id)}">
@@ -282,7 +284,7 @@
     const c = isOffers ? { id, name: "العروض", desc: "قطع بخصم لفترة محدودة — الخصم بيخلص لوحده لما العدّاد يوصل صفر.", img: (onSale()[0] && pImgs(onSale()[0])[0]) || C.hero?.img } : catOf(id);
     if (!c) { $("#main").innerHTML = `<div class="empty wrap"><h3>القسم ده مش موجود</h3><p><a class="link" href="./">ارجع للرئيسية</a></p></div>`; return setMeta("القسم مش موجود"); }
     let items = isOffers ? onSale() : P.filter((p) => p.cat === id);
-    const priceOf = (p) => salePrice(priceRange(p)[0], activeOffer(p, OFFERS));
+    const priceOf = (p) => salePrice(priceRange(p)[0], activeOffer(p, OFFERS)) + minAdd(p);
     if (sort === "low") items = [...items].sort((a, b) => priceOf(a) - priceOf(b));
     if (sort === "high") items = [...items].sort((a, b) => priceOf(b) - priceOf(a));
     const chips = [...(onSale().length ? [{ id: "offers", name: "العروض" }] : []), ...CATS];
@@ -320,11 +322,15 @@
     if (!p) { $("#main").innerHTML = `<div class="empty wrap"><h3>المنتج ده مش متاح</h3><p><a class="link" href="./">ارجع للرئيسية</a></p></div>`; return setMeta("المنتج مش متاح"); }
     const keep = cz && cz.p.id === p.id ? cz : null;
     const im = pImgs(p);
-    const own = pColors(p), colors = colorsOf(p), mats = avail(MATS, p), threads = avail(STITCH, p);
+    const own = pColors(p), colors = colorsOf(p), mats = avail("materials", p), threads = avail("stitches", p);
     const color0 = (own?.find((x) => x.img && x.img === im[0]) || colors[0])?.id;
-    cz = keep || { p, leather: color0, material: (mats.find((m) => !m.add) || mats[0])?.id, stitch: (threads.find((s) => s.id === "cream") || threads[0])?.id, sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
+    /* المبدئي أرخص نوع متاح */
+    const mat0 = [...mats].sort((a, b) => (+a.add || 0) - (+b.add || 0))[0]?.id, thread0 = (threads.find((s) => s.id === "cream") || threads[0])?.id;
+    cz = keep || { p, leather: color0, material: mat0, stitch: thread0, sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
     cz.p = p;
     if (own && !colOf(p, cz.leather)) cz.leather = color0;
+    if (!mats.some((m) => m.id === cz.material)) cz.material = mat0;
+    if (!threads.some((s) => s.id === cz.stitch)) cz.stitch = thread0;
     if (!hasDesign(p)) Object.assign(cz, readyOpts(p, cz), { view: cz.view === "design" ? 0 : cz.view });
     /* لينك تصميم جاي من طلب: افتح الصفحة بنفس الاختيارات */
     if (!keep && !hasDesign(p)) {
@@ -332,7 +338,7 @@
       if (own && colOf(p, Q.get("leather"))) { cz.leather = Q.get("leather"); showColor(); }
     }
     else if (!keep && DESIGN_KEYS.some((k) => Q.has(k))) {
-      const has = { leather: own || COLORS, material: MATS, stitch: STITCH, sole: SOLES };
+      const has = { leather: own || COLORS, material: mats, stitch: threads, sole: SOLES };
       Object.entries(has).forEach(([k, list]) => { if (list.some((x) => x.id === Q.get(k))) cz[k] = Q.get(k); });
       cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
       cz.initials = (Q.get("initials") || "").slice(0, 30);
@@ -343,7 +349,7 @@
     const o = activeOffer(p, OFFERS);
     const related = P.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
     $("#main").innerHTML = `<div class="wrap">
-      <div class="pp">
+      <div class="pp live-pp">
         <div class="gallery">
           <div class="stage" id="stage"></div>
           ${im.length + (design ? 1 : 0) > 1 ? `<div class="views" role="tablist">
@@ -358,7 +364,7 @@
           ${o ? `<div class="p-cd"><span>${esc(o.title)} — العرض بيخلص بعد</span><div class="cd" data-ends="${o.ends}">${cdHTML(o.ends - Date.now())}</div></div>` : ""}
           ${p.desc ? `<p class="desc">${nl2br(p.desc)}</p>` : ""}
 
-          ${colors.length ? `<div class="grp"><h4>${design ? "لون الجلد" : "اللون"} <small id="lblLeather"></small></h4>
+          ${colors.length ? `<div class="grp g-color"><h4>${design ? "لون الجلد" : "اللون"} <small id="lblLeather"></small></h4>
             <div class="sw">${colors.map((x) => `<button data-set="leather" data-v="${x.id}" style="background:${x.hex}" title="${esc(x.name)}" aria-label="${esc(x.name)}"></button>`).join("")}</div></div>` : ""}
           ${design && (mats.length > 1 || mats[0]?.add) ? `<div class="grp"><h4>نوع الجلد</h4>
             <div class="opts">${mats.map((m) => `<button data-set="material" data-v="${m.id}">${esc(m.name)}${m.add ? `<em>+${m.add}</em>` : ""}</button>`).join("")}</div></div>` : ""}
@@ -367,7 +373,7 @@
           ${design && shape === "shoe" && SOLES.length ? `<div class="grp"><h4>لون النعل <small id="lblSole"></small></h4>
             <div class="sw">${SOLES.map((s) => `<button data-set="sole" data-v="${s.id}" style="background:${s.hex}" title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
           ${p.sizes ? `<div class="grp"><h4>المقاس <small>مطلوب</small></h4>
-            <div class="opts size">${p.sizes.map((s) => `<button data-set="size" data-v="${esc(s)}">${esc(s)}${priceRange(p)[0] !== priceRange(p)[1] ? `<em>${fmt(salePrice(sizePrice(p, s), o))}</em>` : ""}</button>`).join("")}</div></div>` : ""}
+            <div class="opts size">${p.sizes.map((s) => `<button data-set="size" data-v="${esc(s)}">${esc(s)}${priceRange(p)[0] !== priceRange(p)[1] ? `<em>${fmt(salePrice(sizePrice(p, s), o) + minAdd(p))}</em>` : ""}</button>`).join("")}</div></div>` : ""}
           ${design && S.engravePrice !== "" && S.engravePrice != null ? `<div class="grp"><h4>حفر اسمك أو حروفه <small>+${fmt(S.engravePrice)} • اختياري</small></h4>
             <input class="input" id="pIni" maxlength="${engMax()}" placeholder="${S.engraveLang === "ar" ? "محمد" : S.engraveLang === "en" ? "M S" : "محمد أو M S"}" dir="auto" autocomplete="off" value="${esc(cz.initials)}" aria-label="الحروف"><small class="ini-hint">${{ ar: "عربي", en: "إنجليزي" }[S.engraveLang] || "عربي أو إنجليزي"}، لحد ${engMax()} ${engMax() > 10 ? "حرف" : "حروف"}</small></div>` : ""}
           <div class="grp"><h4>${design ? "عندك فكرة أو تصميم؟" : "ملاحظات"} <small>اختياري</small></h4>
@@ -399,7 +405,7 @@
       lbl.textContent = `✓ ${f.name} — ${cz.pic ? "هتوصل مع الطلب. اضغط لو عايز تغيّرها" : "ابعتها على الواتساب مع الطلب"}`;
     });
     czUpdate();
-    setMeta(design && !p.name.includes("جلد") ? `${p.name} جلد طبيعي` : p.name, `${p.name}${design ? (p.name.includes("جلد") ? "" : " جلد طبيعي") + " متخيّط يدوي" : ""} — ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(salePrice(priceRange(p)[0], o))}. ${p.desc || ""}`.slice(0, 160), im[0]);
+    setMeta(design && !p.name.includes("جلد") ? `${p.name} جلد طبيعي` : p.name, `${p.name}${design ? (p.name.includes("جلد") ? "" : " جلد طبيعي") + " متخيّط يدوي" : ""} — ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(salePrice(priceRange(p)[0], o) + minAdd(p))}. ${p.desc || ""}`.slice(0, 160), im[0]);
     setJsonLd(p, o);
   }
   const loadImg = (file) => new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = (e) => { URL.revokeObjectURL(u); no(e); }; im.src = u; });
@@ -479,7 +485,12 @@
   }
   /* الصفحة عربي (RTL)، فالسحب بيبدأ من اليمين و scrollLeft بالسالب */
   const stageAt = (strip) => Math.round(Math.abs(strip.scrollLeft) / (strip.clientWidth || 1));
-  const markView = () => $$("[data-view]").forEach((b) => b.classList.toggle("on", String(cz.view) === b.dataset.view));
+  const markView = () => {
+    $$("[data-view]").forEach((b) => b.classList.toggle("on", String(cz.view) === b.dataset.view));
+    /* على الموبايل الصور الصغيرة في سطر واحد بيتسحب: خلّي المختارة ظاهرة */
+    const box = $(".views"), on = box && $(".on", box);
+    if (on && box.scrollWidth > box.clientWidth + 1) { const a = on.getBoundingClientRect(), b = box.getBoundingClientRect(); box.scrollBy({ left: a.left + a.width / 2 - b.left - b.width / 2, behavior: "smooth" }); }
+  };
   function czUpdate() {
     const p = cz.p, o = activeOffer(p, OFFERS), im = pImgs(p);
     const L = colOf(p, cz.leather), St = stitch(cz.stitch), So = SOLES.find((s) => s.id === cz.sole);
@@ -544,8 +555,9 @@
   function setJsonLd(p, o) {
     $("#ld")?.remove();
     const s = document.createElement("script"); s.type = "application/ld+json"; s.id = "ld";
+    const [lo, hi] = priceRange(p).map((x) => salePrice(x, o) + minAdd(p));
     s.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "Product", name: p.name, description: p.desc, image: pImgs(p).map((u) => new URL(u, location.href).href),
-      brand: { "@type": "Brand", name: "Mofed Store" }, offers: { ...(priceRange(p)[0] === priceRange(p)[1] ? { "@type": "Offer", price: salePrice(priceRange(p)[0], o) } : { "@type": "AggregateOffer", lowPrice: salePrice(priceRange(p)[0], o), highPrice: salePrice(priceRange(p)[1], o), offerCount: p.sizes.length }), priceCurrency: "EGP", availability: "https://schema.org/InStock", url: location.href } });
+      brand: { "@type": "Brand", name: "Mofed Store" }, offers: { ...(lo === hi ? { "@type": "Offer", price: lo } : { "@type": "AggregateOffer", lowPrice: lo, highPrice: hi, offerCount: p.sizes.length }), priceCurrency: "EGP", availability: "https://schema.org/InStock", url: location.href } });
     document.head.appendChild(s);
   }
 
