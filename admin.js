@@ -344,18 +344,21 @@
   }
 
   /* ---------- المنتجات ---------- */
+  /* اللي بيدخل في الترتيب: الظاهر للزبون بس. المخفي بينزل آخر القايمة من غير أسهم */
+  const inOrder = (p) => p.on !== false && (pCat === "all" ? DB.all("categories").find((c) => c.id === p.cat)?.on !== false : p.cat === pCat);
   function products() {
     const cats = DB.all("categories"), all = DB.all("products");
-    const list = pCat === "all" ? all : all.filter((p) => p.cat === pCat);
+    const inCat = pCat === "all" ? all : all.filter((p) => p.cat === pCat), shown = inCat.filter(inOrder);
+    const list = [...shown, ...inCat.filter((p) => !inOrder(p))];
     const catName = (id) => cats.find((c) => c.id === id)?.name || "⚠️ من غير قسم";
     shell(`<div class="panel"><div class="panel-h"><h2>المنتجات (${all.length})</h2><button class="btn sm" data-edit="new">+ منتج جديد</button></div>
       <div class="chips-a"><button class="${pCat === "all" ? "on" : ""}" data-pcat="all">الكل</button>${cats.map((c) => `<button class="${pCat === c.id ? "on" : ""}" data-pcat="${c.id}">${esc(c.name)} (${all.filter((p) => p.cat === c.id).length})</button>`).join("")}</div>
-      <p class="hint">${pCat === "all" ? "عشان ترتّب المنتجات جوه القسم، اختار القسم من فوق واستخدم ▲ ▼." : "دوس ▲ ▼ عشان تغيّر الترتيب. أول منتج هنا هو أول منتج في صفحة القسم، والترتيب بيتحفظ لوحده."}</p>
+      <p class="hint">${pCat === "all" ? "دوس ▲ ▼ عشان تغيّر الترتيب: اللي فوق بيظهر للزبون الأول، في الصفحة الرئيسية وفي الأقسام. الترتيب بيتحفظ لوحده." : shown.length > 1 ? "دوس ▲ ▼ عشان تغيّر الترتيب. أول منتج هنا هو أول منتج في صفحة القسم، والترتيب بيتحفظ لوحده." : "الترتيب بيشتغل لما يكون في القسم منتجين ظاهرين أو أكتر."}</p>
       ${list.length ? list.map((p, i) => { const im = pImgs(p)[0]; return `<div class="rowi ${p.on === false ? "dim" : ""}">
         ${im ? `<img class="th" src="${esc(imgUrl(im, 160))}" alt="">` : `<div class="th noth">${esc(p.name.slice(0, 2))}</div>`}
-        <div class="grow"><b>${esc(p.name)} ${p.isNew ? `<span class="pill">وصل حديثاً</span>` : ""} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
+        <div class="grow"><b>${i < shown.length ? `<span class="pnum">${i + 1}</span> ` : ""}${esc(p.name)} ${p.isNew ? `<span class="pill">وصل حديثاً</span>` : ""} ${p.best ? `<span class="pill">الأكثر طلباً</span>` : ""} ${p.on === false ? `<span class="pill off">مخفي</span>` : ""}</b>
           <small>${esc(catName(p.cat))} • ${priceRange(p)[0] !== priceRange(p)[1] ? "يبدأ من " : ""}${fmt(priceRange(p)[0])} • أقصى عدد ${maxQtyOf(p)} • ${pImgs(p).length} صورة${p.sizes ? " • مقاسات: " + esc(p.sizes.map((s) => s + (p.sizePrices?.[s] ? ` (${fmt(p.sizePrices[s])})` : "")).join("، ")) : ""}</small></div>
-        ${pCat !== "all" ? updown("data-pmove", p.id, i, list.length) : ""}
+        ${i < shown.length ? updown("data-pmove", p.id, i, shown.length) : ""}
         ${sw("data-toggle-product", p.id, p.on !== false)}
         <button class="btn sm ghost" data-edit="${p.id}">تعديل</button></div>`; }).join("") : `<div class="empty-s">مفيش منتجات هنا.</div>`}
     </div>`);
@@ -835,7 +838,8 @@
     const rows = [...DB.all(c)], i = rows.findIndex((r) => r.id === id);
     let j = i + dir; while (j >= 0 && j < rows.length && sameGroup && !sameGroup(rows[j])) j += dir;
     if (j < 0 || j >= rows.length) return;
-    [rows[i], rows[j]] = [rows[j], rows[i]];
+    /* بيتحط قبل أو بعد جاره على طول، فترتيب باقي المنتجات والأقسام ما بيتغيرش */
+    rows.splice(j, 0, rows.splice(i, 1)[0]);
     /* القايمة بتتحرك فوراً والحفظ في الخلفية، والمنتج بيفضل تحت الصباع لو هيدوس كذا مرة */
     const btn = () => $$(`.ud [data-dir="${dir}"]`).find((b) => (b.dataset.pmove || b.dataset.cmove) === id);
     const top = btn()?.getBoundingClientRect().top, saving = run(DB.setAll(c, rows), "الترتيب اتحفظ ✓");
@@ -858,7 +862,7 @@
     if (g("[data-opt]")) return editOpt(g("[data-opt]").dataset.opt, g("[data-opt]").dataset.id);
     if (g("[data-cat]")) return editCat(g("[data-cat]").dataset.cat);
     if (g("[data-offer]")) return editOffer(g("[data-offer]").dataset.offer);
-    if (g("[data-pmove]")) { const b = g("[data-pmove]"), p = DB.all("products").find((x) => x.id === b.dataset.pmove); return move("products", p.id, +b.dataset.dir, (r) => r.cat === p.cat); }
+    if (g("[data-pmove]")) { const b = g("[data-pmove]"), p = b.dataset.pmove; return move("products", p, +b.dataset.dir, inOrder); }
     if (g("[data-cmove]")) { const b = g("[data-cmove]"); return move("categories", b.dataset.cmove, +b.dataset.dir); }
     if (g("[data-del]")) {
       const p = DB.all("products").find((x) => x.id === g("[data-del]").dataset.del);
