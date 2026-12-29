@@ -75,7 +75,7 @@
   const catOf = (id) => CATS.find((c) => c.id === id);
   const avail = (k, p) => DB.all(k).filter((x) => optFor(k, x, p));
   /* أقل زيادة لنوع جلد متاح في المنتج: لو كل الأنواع المتاحة بزيادة، السعر المعروض لازم يشملها */
-  const minAdd = (p) => { const a = hasDesign(p) ? avail("materials", p).map((m) => +m.add || 0) : []; return a.length ? Math.min(...a) : 0; };
+  const minAdd = (p) => { const a = hasDesign(p) ? avail("materials", p).map((m) => matAdd(p, m.id)) : []; return a.length ? Math.min(...a) : 0; };
   /* ألوان المنتج: الخاصة بيه لو متحددة، وإلا ألوان الجلد بتاعة قسمه */
   const colorsOf = (p) => pColors(p) || (hasDesign(p) ? avail("colors", p) : []);
   const colOf = (p, id) => (pColors(p) || (hasDesign(p) ? COLORS : [])).find((c) => c.id === id);
@@ -325,7 +325,7 @@
     const own = pColors(p), colors = colorsOf(p), mats = avail("materials", p), threads = avail("stitches", p);
     const color0 = (own?.find((x) => x.img && x.img === im[0]) || colors[0])?.id;
     /* المبدئي أرخص نوع متاح */
-    const mat0 = [...mats].sort((a, b) => (+a.add || 0) - (+b.add || 0))[0]?.id, thread0 = (threads.find((s) => s.id === "cream") || threads[0])?.id;
+    const mat0 = [...mats].sort((a, b) => matAdd(p, a.id) - matAdd(p, b.id))[0]?.id, thread0 = (threads.find((s) => s.id === "cream") || threads[0])?.id;
     cz = keep || { p, leather: color0, material: mat0, stitch: thread0, sole: SOLES[0]?.id, size: null, initials: "", note: "", ref: null, qty: 1, view: im.length ? 0 : "design" };
     cz.p = p;
     if (own && !colOf(p, cz.leather)) cz.leather = color0;
@@ -366,8 +366,8 @@
 
           ${colors.length ? `<div class="grp g-color"><h4>${design ? "لون الجلد" : "اللون"} <small id="lblLeather"></small></h4>
             <div class="sw">${colors.map((x) => `<button data-set="leather" data-v="${x.id}" style="background:${x.hex}" title="${esc(x.name)}" aria-label="${esc(x.name)}"></button>`).join("")}</div></div>` : ""}
-          ${design && (mats.length > 1 || mats[0]?.add) ? `<div class="grp"><h4>نوع الجلد</h4>
-            <div class="opts">${mats.map((m) => `<button data-set="material" data-v="${m.id}">${esc(m.name)}${m.add ? `<em>+${m.add}</em>` : ""}</button>`).join("")}</div></div>` : ""}
+          ${design && (mats.length > 1 || (mats[0] && matAdd(p, mats[0].id))) ? `<div class="grp"><h4>نوع الجلد</h4>
+            <div class="opts">${mats.map((m) => `<button data-set="material" data-v="${m.id}">${esc(m.name)}${matAdd(p, m.id) ? `<em>+${matAdd(p, m.id)}</em>` : ""}</button>`).join("")}</div></div>` : ""}
           ${design && threads.length ? `<div class="grp"><h4>لون الخيط <small id="lblStitch"></small></h4>
             <div class="sw">${threads.map((s) => `<button data-set="stitch" data-v="${s.id}" ${s.hex ? `style="background:${s.hex}"` : `class="match"`} title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
           ${design && shape === "shoe" && SOLES.length ? `<div class="grp"><h4>لون النعل <small id="lblSole"></small></h4>
@@ -423,7 +423,7 @@
     return null;
   }
   /* خصم العرض على سعر المنتج (أو المقاس) بس. زيادة نوع الجلد والحفر بتتضاف كاملة */
-  const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; const base = salePrice(sizePrice(p, i.size), activeOffer(p, OFFERS)); if (!hasDesign(p)) return base; return base + (+mat(i.material)?.add || 0) + (i.initials ? +S.engravePrice || 0 : 0); };
+  const unitOf = (i) => { const p = byId(i.pid); if (!p) return 0; const base = salePrice(sizePrice(p, i.size), activeOffer(p, OFFERS)); if (!hasDesign(p)) return base; return base + matAdd(p, i.material) + (i.initials ? +S.engravePrice || 0 : 0); };
   /* الزبون اختار لون: اعرض صورته لو ليه صورة، وإلا المعاينة */
   function showColor() {
     const u = pColors(cz.p)?.find((c) => c.id === cz.leather)?.img, i = u ? pImgs(cz.p).indexOf(u) : -1;
@@ -507,7 +507,7 @@
     if ($("#lblSole")) $("#lblSole").textContent = So?.name || "";
     /* لسه ما اختارش مقاس وأسعار المقاسات مختلفة: نعرض أقل سعر */
     const [lo, hi] = priceRange(p), from = cz.size == null && lo !== hi, size = from ? p.sizes.find((s) => sizePrice(p, s) === lo) : cz.size;
-    const full = sizePrice(p, size) + (+mat(cz.material)?.add || 0) + (cz.initials ? +S.engravePrice || 0 : 0);
+    const full = sizePrice(p, size) + matAdd(p, cz.material) + (cz.initials ? +S.engravePrice || 0 : 0);
     const unit = unitOf({ pid: p.id, material: cz.material, initials: cz.initials, size });
     $("#pPrice").innerHTML = `${from ? `<small class="from">يبدأ من</small> ` : ""}${fmt(unit)}${o ? `<span class="was">${fmt(full)}</span><span class="off">-${o.percent}%</span>` : ""}`;
     $("#sumLine").textContent = optsText(cz);

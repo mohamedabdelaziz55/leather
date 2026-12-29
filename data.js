@@ -471,6 +471,8 @@ window.designLink = (i) => {
 window.optIn = (x, cat) => x.on !== false && !(x.not || []).includes(cat);
 /* نفس الفكرة على مستوى المنتج: p.hide = { materials: [ids], stitches: [ids] } المقفولة في المنتج ده بس، فالنوع الجديد بيظهر لوحده */
 window.optFor = (k, x, p) => optIn(x, p.cat) && !(p.hide?.[k] || []).includes(x.id);
+/* زيادة نوع الجلد: الخاصة بالمنتج (p.adds: {النوع: الزيادة}) لو متحددة، وإلا الزيادة العامة من الألوان والخامات */
+window.matAdd = (p, id) => { const m = DB.all("materials").find((x) => x.id === id); return m ? +(p?.adds?.[id] ?? m.add) || 0 : 0; };
 window.catShape = (p) => p.shape || DB.all("categories").find((c) => c.id === p.cat)?.shape || "none";
 
 /* العرض الشغال على منتج معين (أكبر خصم) */

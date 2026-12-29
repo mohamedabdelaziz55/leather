@@ -233,7 +233,7 @@
       const p = DB.all("products").find((x) => x.id === i.pid); if (!p) return false;
       const best = offers.filter((x) => x.target === "all" || x.target === p.id || x.target === p.cat).sort((a, b) => b.percent - a.percent)[0];
       const made = DB.all("categories").find((c) => c.id === p.cat)?.custom !== false;
-      const extra = made ? (+DB.all("materials").find((m) => m.id === i.material)?.add || 0) + (i.initials ? +DB.all("settings").engravePrice || 0 : 0) : 0;
+      const extra = made ? matAdd(p, i.material) + (i.initials ? +DB.all("settings").engravePrice || 0 : 0) : 0;
       return i.qty < 1 || i.unit < salePrice(sizePrice(p, i.size), best) + extra;
     });
     const sum = o.items.reduce((a, i) => a + i.unit * i.qty, 0) + o.shipping;
@@ -425,16 +425,20 @@
     (orig.sizes || []).forEach((s) => sizeRow(s, orig.sizePrices?.[s] ?? ""));
     /* أنواع الجلد والخيط المتاحة للمنتج ده، من اللي ظاهر في قسمه. بنحفظ المقفول بس */
     const hide = { materials: new Set(orig.hide?.materials), stitches: new Set(orig.hide?.stitches) };
+    const adds = { ...orig.adds };
     const optsIn = (k) => { const cat = $("#pf [name=cat]").value; return cats.find((c) => c.id === cat)?.custom === false ? [] : DB.all(k).filter((x) => optIn(x, cat)); };
     const drawOpts = () => {
-      $("#popts").innerHTML = [["materials", "أنواع الجلد المتاحة للمنتج ده", "شيل العلامة من النوع اللي مش عايزه يظهر"], ["stitches", "ألوان الخيط المتاحة للمنتج ده", "لو شيلت كل العلامات، اختيار الخيط هيختفي من المنتج"]].map(([k, t, h]) => {
+      $("#popts").innerHTML = [["materials", "أنواع الجلد المتاحة للمنتج ده", "شيل العلامة من النوع اللي مش عايزه يظهر، واكتب زيادته في المنتج ده. الخانة الفاضية بتاخد السعر العام من الألوان والخامات"], ["stitches", "ألوان الخيط المتاحة للمنتج ده", "لو شيلت كل العلامات، اختيار الخيط هيختفي من المنتج"]].map(([k, t, h]) => {
         const list = optsIn(k);
-        return list.length ? `<div class="field"><span>${t} <small>(${h})</small></span><div class="ocats">${list.map((x) => `<label><input type="checkbox" data-hide="${k}" value="${esc(x.id)}" ${hide[k].has(x.id) ? "" : "checked"}> ${esc(x.name)}${x.add ? ` <small>+${fmt(x.add)}</small>` : ""}</label>`).join("")}</div></div>` : "";
+        const box = (x) => `<label><input type="checkbox" data-hide="${k}" value="${esc(x.id)}" ${hide[k].has(x.id) ? "" : "checked"}> ${esc(x.name)}</label>`;
+        const price = (x) => `<div class="madd">${box(x)}<span>+</span><input class="input" type="number" min="0" step="any" inputmode="decimal" data-madd="${esc(x.id)}" value="${esc(adds[x.id] ?? "")}" placeholder="${+x.add || 0}" aria-label="زيادة ${esc(x.name)} في المنتج ده"><span>ج.م</span></div>`;
+        return list.length ? `<div class="field"><span>${t} <small>(${h})</small></span>${k === "materials" ? list.map(price).join("") : `<div class="ocats">${list.map(box).join("")}</div>`}</div>` : "";
       }).join("");
     };
     drawOpts();
     $("#pf [name=cat]").onchange = drawOpts;
-    $("#popts").onchange = (e) => { const s = hide[e.target.dataset.hide]; e.target.checked ? s.delete(e.target.value) : s.add(e.target.value); };
+    $("#popts").oninput = (e) => { const id = e.target.dataset.madd; if (id) adds[id] = e.target.value.trim(); };
+    $("#popts").onchange = (e) => { const s = hide[e.target.dataset.hide]; if (s) e.target.checked ? s.delete(e.target.value) : s.add(e.target.value); };
     $("#psAdd").onclick = () => $("[data-sn]", sizeRow()).focus();
     $("#psizes").onclick = (e) => e.target.closest(".rm")?.parentElement.remove();
     $("#pcAdd").onclick = () => ($("#pcPal").hidden = !$("#pcPal").hidden);
@@ -465,6 +469,8 @@
       delete row.sizePrices; if (Object.keys(sizePrices).length) row.sizePrices = sizePrices;
       delete row.max; if (+f.get("max") > 0) row.max = +f.get("max");
       delete row.img;
+      delete row.adds;
+      DB.all("materials").forEach(({ id }) => { const v = adds[id] ?? ""; if (v !== "") row.adds = { ...row.adds, [id]: +v }; });
       delete row.hide;
       for (const k in hide) { const ids = DB.all(k).map((x) => x.id).filter((x) => hide[k].has(x)); if (ids.length) row.hide = { ...row.hide, [k]: ids }; }
       /* منتج جديد أو اتنقل لقسم تاني: بيتحط آخر القسم من غير ما يغيّر ترتيب الباقي */
@@ -732,7 +738,7 @@
           <div class="palx"><i id="palNow"></i>
             <label><small>كود اللون</small><input id="hexIn" dir="ltr" maxlength="7" value="${esc(orig.hex.toUpperCase())}" placeholder="#FFFFFF" autocomplete="off" spellcheck="false"></label>
             <label><small>درجة تانية</small><input id="hexPick" type="color" value="${esc(orig.hex)}"></label></div></div>` : ""}
-        ${k === "materials" ? `<label class="field"><span>زيادة على سعر المنتج (ج.م)</span><input name="add" type="number" min="0" value="${+orig.add || 0}"></label>` : ""}
+        ${k === "materials" ? `<label class="field"><span>الزيادة العامة على السعر (ج.م). لو عايز زيادة مختلفة لمنتج معين، اكتبها من "تعديل" المنتج</span><input name="add" type="number" min="0" value="${+orig.add || 0}"></label>` : ""}
         <div class="field"><span>يظهر في تفصيل</span><div class="ocats">
           ${cats.map((c) => `<label><input type="checkbox" name="cat" value="${c.id}" ${(orig.not || []).includes(c.id) ? "" : "checked"}> ${esc(c.name)}</label>`).join("") || "<small>مفيش أقسام بتتفصّل.</small>"}</div></div>
         <label class="chk"><span class="switch"><input type="checkbox" name="on" ${orig.on !== false ? "checked" : ""}><span></span></span> متاح في المتجر</label>
