@@ -342,8 +342,7 @@
       Object.entries(has).forEach(([k, list]) => { if (list.some((x) => x.id === Q.get(k))) cz[k] = Q.get(k); });
       cz.size = (p.sizes || []).find((s) => String(s) === Q.get("size")) ?? null;
       cz.initials = (Q.get("initials") || "").slice(0, 30);
-      cz.view = "design";
-      if (own && !cz.initials) showColor();
+      cz.view = "design"; // دايمًا على التصميم، حتى لو مفيش حفر
     }
     const c = catOf(p.cat), shape = catShape(p), design = hasDesign(p);
     const o = activeOffer(p, OFFERS);
@@ -368,7 +367,7 @@
             <div class="sw">${colors.map((x) => `<button data-set="leather" data-v="${x.id}" style="background:${x.hex}" title="${esc(x.name)}" aria-label="${esc(x.name)}"></button>`).join("")}</div></div>` : ""}
           ${design && (mats.length > 1 || (mats[0] && matAdd(p, mats[0].id))) ? `<div class="grp"><h4>نوع الجلد</h4>
             <div class="opts">${mats.map((m) => `<button data-set="material" data-v="${m.id}">${esc(m.name)}${matAdd(p, m.id) ? `<em>+${matAdd(p, m.id)}</em>` : ""}</button>`).join("")}</div></div>` : ""}
-          ${design && threads.length ? `<div class="grp"><h4>لون الخيط <small id="lblStitch"></small></h4>
+          ${design && threads.length ? `<div class="grp g-stitch"><h4>لون الخيط <small id="lblStitch"></small></h4>
             <div class="sw">${threads.map((s) => `<button data-set="stitch" data-v="${s.id}" ${s.hex ? `style="background:${s.hex}"` : `class="match"`} title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
           ${design && shape === "shoe" && SOLES.length ? `<div class="grp"><h4>لون النعل <small id="lblSole"></small></h4>
             <div class="sw">${SOLES.map((s) => `<button data-set="sole" data-v="${s.id}" style="background:${s.hex}" title="${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("")}</div></div>` : ""}
@@ -661,8 +660,10 @@
       const p = byId(i.pid), ph = photoLink(p, i.leather);
       lines.push(`🛍 *${i.name}*`, `العدد: ${i.qty}`, `السعر: ${fmt(i.unit * i.qty)}`, ...optLines(i));
       if (i.note) lines.push(`ملاحظات: ${i.note}`);
-      if (ph) lines.push("", "🖼 صورة المنتج:", ph);
-      lines.push("", i.leather && hasDesign(p) ? "🎨 التصميم المطلوب:" : "🔗 صفحة المنتج:", designLink(i));
+      /* لينك التصميم الأول، عشان صورة المنتج الأساسية ما تتفهمش إنها المطلوب */
+      const made = i.leather && hasDesign(p);
+      const photo = ph ? ["", made ? "🖼 صورة المنتج (للشكل بس):" : "🖼 صورة المنتج:", ph] : [], link = ["", made ? "🎨 التصميم المطلوب (اللون والخيط والحفر):" : "🔗 صفحة المنتج:", designLink(i)];
+      lines.push(...(made ? [...link, ...photo] : [...photo, ...link]));
       if (i.pic) lines.push("", "📎 صورة فكرة العميل:", picLink(n));
       else if (i.ref) lines.push("", "📎 هبعت صورة التصميم دلوقتي");
       lines.push("━━━━━━━━━━");
