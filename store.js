@@ -465,8 +465,7 @@
     const box = $("#stage"), design = hasDesign(p);
     if (!im.length && !design) { box.innerHTML = noImg(p.name); return; }
     let strip = $(".st-strip", box);
-    const first = !strip;
-    if (first) {
+    if (!strip) {
       box.innerHTML = `<div class="st-strip">${im.map((u, i) => `<div class="st-s"><button class="zoom-btn" data-zoom aria-label="كبّر الصورة"><img src="${esc(imgUrl(u, 1200))}" alt="${esc(p.name)}${i ? ` — صورة ${i + 1}` : ""}" ${i ? `loading="lazy"` : ""}><i>${I.search}</i></button></div>`).join("")}${design ? `<div class="st-s"><div class="art"></div><span class="live">معاينة بألوانك</span></div>` : ""}</div>`;
       strip = $(".st-strip", box);
       let t;
@@ -480,7 +479,8 @@
     }
     const a = $(".art", box); if (a && a._html !== art) a.innerHTML = a._html = art;
     const want = showDesign ? im.length : Math.min(+cz.view || 0, im.length - 1);
-    if (stageAt(strip) !== want) strip.scrollTo({ left: -want * strip.clientWidth, behavior: first || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    /* الدوسة بتغيّر الصورة فورًا (من غير ما تعدّي على كل الصور)، والسحب بالإيد زي ما هو */
+    if (stageAt(strip) !== want) strip.scrollTo({ left: -want * strip.clientWidth, behavior: "instant" });
   }
   /* الصفحة عربي (RTL)، فالسحب بيبدأ من اليمين و scrollLeft بالسالب */
   const stageAt = (strip) => Math.round(Math.abs(strip.scrollLeft) / (strip.clientWidth || 1));
@@ -746,7 +746,7 @@
     if (g("[data-close]") || e.target.id === "overlay") { closeSheet(); closeDrawer(); $("#overlay").classList.remove("show"); document.body.classList.remove("lock"); return; }
     if (g("#burger")) return openDrawer();
     if (g("[data-track]")) { e.preventDefault(); return openTrack(); }
-    if (cz && g("[data-set]")) { const b = g("[data-set]"); cz[b.dataset.set] = b.dataset.v; if (b.dataset.set === "leather") showColor(); else if (b.dataset.set !== "size" && hasDesign(cz.p)) cz.view = "design"; return czUpdate(); }
+    if (cz && g("[data-set]")) { const b = g("[data-set]"); cz[b.dataset.set] = b.dataset.v; if (b.dataset.set === "leather") { if (cz.view !== "design") showColor(); /* واقف على تصميمه: يفضل فيه واللون يتغير قدامه */ } else if (b.dataset.set !== "size" && hasDesign(cz.p)) cz.view = "design"; return czUpdate(); }
     if (cz && g("[data-zoom]")) return openZoom(+cz.view || 0);
     if (cz && g("[data-view]")) { const v = g("[data-view]").dataset.view; cz.view = v === "design" ? v : +v; return czUpdate(); }
     if (cz && g("[data-cq]")) { const n = cz.qty + +g("[data-cq]").dataset.cq; if (inCart(cz.p.id) + n > maxQtyOf(cz.p)) return limitToast(cz.p); cz.qty = Math.max(1, n); return czUpdate(); }
